@@ -1,0 +1,187 @@
+from __future__ import annotations
+
+import csv
+import json
+import time
+from collections.abc import Mapping
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from src.agent.graph import build_graph
+
+compiled_graph = build_graph()
+
+DEFAULT_CSV_PATH = Path("data/benchmark.csv")
+DEFAULT_RESULTS_PATH = Path("data/results_log.json")
+
+EXTRA_TASK_COLUMNS = ("expected", "category", "tool_required", "difficulty")
+
+
+def load_benchmark_tasks(csv_path: Path | str = DEFAULT_CSV_PATH) -> list[dict[str, Any]]:
+    """Read benchmark tasks and metadata columns from a CSV file."""
+    path = Path(csv_path)
+    tasks: list[dict[str, Any]] = []
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        for index, row in enumerate(reader, start=1):
+            raw_task_id = (row.get("task_id") or "").strip()
+            question = (row.get("question") or "").strip()
+            task_id = raw_task_id if raw_task_id else str(index)
+
+            task: dict[str, Any] = {
+                "task_id": task_id,
+                "question": question,
+            }
+            for col in EXTRA_TASK_COLUMNS:
+                val = row.get(col)
+                task[col] = val.strip() if isinstance(val, str) else None
+            tasks.append(task)
+    return tasks
+
+
+def _extract_answer(state: Any) -> tuple[bool, str | None]:
+    """Extract answer strictly from state['answer']; never stringify the full state."""
+    if not isinstance(state, Mapping):
+        return False, None
+    if "answer" not in state or state["answer"] is None:
+        return False, None
+    return True, str(state["answer"])
+
+
+def _extract_model_name(state: Any) -> str:
+    """Extract model_name from the returned graph state, defaulting to 'unknown'."""
+    if isinstance(state, Mapping):
+        raw_model = state.get("model_name")
+        if isinstance(raw_model, str) and raw_model.strip():
+            return raw_model.strip()
+    return "unknown"
+
+
+def _resolve_run_model_name(records: list[dict[str, Any]]) -> str:
+    """Derive run-level model_name strictly from records without guessing from env vars."""
+    distinct_models = {
+        r["model_name"]
+        for r in records
+        if r.get("status") == "completed" and r.get("model_name") and r.get("model_name") != "unknown"
+    }
+    if len(distinct_models) == 1:
+        return next(iter(distinct_models))
+    return "unknown"
+
+
+def run_single_task(
+    task: dict[str, Any],
+    graph_obj: Any = compiled_graph,
+) -> dict[str, Any]:
+    """Execute a single benchmark task against the compiled graph and time it."""
+    task_id = str(task["task_id"])
+    question = str(task["question"])
+
+    start_time = time.perf_counter()
+    try:
+        state = graph_obj.invoke({"question": question})
+        duration_seconds = time.perf_counter() - start_time
+        model_name = _extract_model_name(state)
+        has_answer, answer = _extract_answer(state)
+
+        if not has_answer:
+            return {
+                "task_id": task_id,
+                "question": question,
+                "expected": task.get("expected"),
+                "category": task.get("category"),
+                "tool_required": task.get("tool_required"),
+                "difficulty": task.get("difficulty"),
+                "status": "failed",
+                "answer": None,
+                "model_name": model_name,
+                "error_type": "MissingAnswerError",
+                "error_message": "graph returned no answer field",
+                "duration_seconds": duration_seconds,
+            }
+
+        return {
+            "task_id": task_id,
+            "question": question,
+            "expected": task.get("expected"),
+            "category": task.get("category"),
+            "tool_required": task.get("tool_required"),
+            "difficulty": task.get("difficulty"),
+            "status": "completed",
+            "answer": answer,
+            "model_name": model_name,
+            "error_type": None,
+            "error_message": None,
+            "duration_seconds": duration_seconds,
+        }
+    except Exception as exc:
+        duration_seconds = time.perf_counter() - start_time
+        return {
+            "task_id": task_id,
+            "question": question,
+            "expected": task.get("expected"),
+            "category": task.get("category"),
+            "tool_required": task.get("tool_required"),
+            "difficulty": task.get("difficulty"),
+            "status": "failed",
+            "answer": None,
+            "model_name": "unknown",
+            "error_type": type(exc).__name__,
+            "error_message": str(exc),
+            "duration_seconds": duration_seconds,
+        }
+
+
+def append_run_to_log(
+    run_entry: dict[str, Any],
+    results_path: Path | str = DEFAULT_RESULTS_PATH,
+) -> list[dict[str, Any]]:
+    """Append a run entry to the JSON results file without removing prior runs."""
+    path = Path(results_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    existing_runs: list[dict[str, Any]] = []
+    if path.exists():
+        content = path.read_text(encoding="utf-8").strip()
+        if content:
+            loaded = json.loads(content)
+            if isinstance(loaded, list):
+                existing_runs = loaded
+            elif isinstance(loaded, dict) and isinstance(loaded.get("runs"), list):
+                existing_runs = loaded["runs"]
+
+    existing_runs.append(run_entry)
+    path.write_text(json.dumps(existing_runs, indent=2), encoding="utf-8")
+    return existing_runs
+
+
+def run_benchmark(
+    csv_path: Path | str = DEFAULT_CSV_PATH,
+    results_path: Path | str = DEFAULT_RESULTS_PATH,
+    graph_obj: Any = compiled_graph,
+) -> dict[str, Any]:
+    """Run all tasks in the benchmark CSV, record results, and append the run."""
+    tasks = load_benchmark_tasks(csv_path)
+    records = [
+        run_single_task(task=task, graph_obj=graph_obj)
+        for task in tasks
+    ]
+
+    run_model_name = _resolve_run_model_name(records)
+    run_id = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    run_entry: dict[str, Any] = {
+        "run_id": run_id,
+        "model_name": run_model_name,
+        "records": records,
+    }
+    append_run_to_log(run_entry=run_entry, results_path=results_path)
+    return run_entry
+
+
+def main() -> None:
+    run_benchmark()
+
+
+if __name__ == "__main__":
+    main()

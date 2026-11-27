@@ -1,1 +1,1 @@
-Task_ID,Query,Expected_Answer
+task_id,question,expected,category,tool_required,difficulty,notes
