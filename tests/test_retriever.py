@@ -20,6 +20,18 @@ class TestRetriever(unittest.TestCase):
             
             result = retrieve_text("Some question", document_path=temp_file)
             self.assertEqual(result, "")
+    def test_cache_invalidates_when_file_is_rewritten(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            doc_path = Path(tmp_dir) / "sample.txt"
+            doc_path.write_text("Initial unique text alpha.", encoding="utf-8")
+
+            first_result = retrieve_text("What does the document say?", document_path=doc_path)
+            self.assertEqual(first_result, "Initial unique text alpha.")
+
+            doc_path.write_text("Updated replacement text beta.", encoding="utf-8")
+
+            second_result = retrieve_text("What does the document say?", document_path=doc_path)
+            self.assertEqual(second_result, "Updated replacement text beta.")
 
 
 if __name__ == "__main__":

@@ -53,6 +53,7 @@ class TestAgentRetrieval(unittest.TestCase):
 
                 self.assertIn("No text was retrieved from the document", str(ctx.exception))
                 spy.assert_not_called()
+    
 
 if __name__ == "__main__":
     unittest.main()
