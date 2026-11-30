@@ -8,3 +8,5 @@ class State(TypedDict):
     model_name:NotRequired[str]
     use_retrieval: NotRequired[bool]
     document_path: NotRequired[str]
+    retrieval_score: NotRequired[float]
+    retrieval_floor: NotRequired[float]

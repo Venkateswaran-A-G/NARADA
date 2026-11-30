@@ -60,7 +60,7 @@ class TestRetriever(unittest.TestCase):
         question = "Which tool stores vectors and finds similar information?"
         mock_model = unittest.mock.MagicMock()
 
-        with unittest.mock.patch.object(nodes, "retrieve_text", return_value="") as mock_retrieve, \
+        with unittest.mock.patch.object(nodes, "retrieve_text_with_score", return_value=("", None)) as mock_retrieve, \
              unittest.mock.patch.object(nodes, "create_candidate_model", return_value=mock_model):
             with self.assertRaises(ValueError) as ctx:
                 nodes.ask_llm({"question": question, "use_retrieval": True})

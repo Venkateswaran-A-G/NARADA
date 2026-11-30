@@ -1,1 +1,4 @@
-task_id,question,expected,category,tool_required,difficulty,notes
+task_id,question,expected,category,tool_required,use_retrieval,document_path,difficulty,notes
+T-001,What is the capital of France?,Paris,plain_answer,,no,,easy,runner smoke test
+T-002,Which tool stores vectors and finds similar information?,Qdrant stores vectors and finds similar information.,retrieval,,yes,,easy,relevant match expected
+T-003,Which tool stores vectors in a missing document?,retrieval failure recorded,error_path,,yes,data/docs/missing.txt,easy,must fail and must not stop the run

@@ -15,7 +15,24 @@ compiled_graph = build_graph()
 DEFAULT_CSV_PATH = Path("data/benchmark.csv")
 DEFAULT_RESULTS_PATH = Path("data/results_log.json")
 
-EXTRA_TASK_COLUMNS = ("expected", "category", "tool_required", "difficulty")
+EXTRA_TASK_COLUMNS = ("expected", "category", "tool_required", "difficulty", "notes")
+
+
+def _parse_use_retrieval(value: Any) -> bool:
+    """Convert a CSV flag to a boolean; only yes/true/1 count as true."""
+    if isinstance(value, bool):
+        return value
+    if not isinstance(value, str):
+        return False
+    return value.strip().lower() in {"yes", "true", "1"}
+
+
+def _parse_document_path(value: Any) -> str | None:
+    """Return a non-empty document path, or None when the cell is blank."""
+    if not isinstance(value, str):
+        return None
+    stripped = value.strip()
+    return stripped if stripped else None
 
 
 def load_benchmark_tasks(csv_path: Path | str = DEFAULT_CSV_PATH) -> list[dict[str, Any]]:
@@ -32,6 +49,8 @@ def load_benchmark_tasks(csv_path: Path | str = DEFAULT_CSV_PATH) -> list[dict[s
             task: dict[str, Any] = {
                 "task_id": task_id,
                 "question": question,
+                "use_retrieval": _parse_use_retrieval(row.get("use_retrieval")),
+                "document_path": _parse_document_path(row.get("document_path")),
             }
             for col in EXTRA_TASK_COLUMNS:
                 val = row.get(col)
@@ -58,6 +77,29 @@ def _extract_model_name(state: Any) -> str:
     return "unknown"
 
 
+def _as_optional_float(value: Any) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    return None
+
+
+def _extract_retrieval_evidence(
+    state: Any,
+    use_retrieval: bool,
+) -> tuple[float | None, float | None]:
+    """Return score and floor from graph state when retrieval ran; otherwise nulls."""
+    if not use_retrieval or not isinstance(state, Mapping):
+        return None, None
+    return (
+        _as_optional_float(state.get("retrieval_score")),
+        _as_optional_float(state.get("retrieval_floor")),
+    )
+
+
 def _resolve_run_model_name(records: list[dict[str, Any]]) -> str:
     """Derive run-level model_name strictly from records without guessing from env vars."""
     distinct_models = {
@@ -77,13 +119,25 @@ def run_single_task(
     """Execute a single benchmark task against the compiled graph and time it."""
     task_id = str(task["task_id"])
     question = str(task["question"])
+    use_retrieval = bool(task.get("use_retrieval", False))
+    document_path = task.get("document_path")
+
+    invoke_payload: dict[str, Any] = {
+        "question": question,
+        "use_retrieval": use_retrieval,
+    }
+    if document_path:
+        invoke_payload["document_path"] = document_path
 
     start_time = time.perf_counter()
     try:
-        state = graph_obj.invoke({"question": question})
+        state = graph_obj.invoke(invoke_payload)
         duration_seconds = time.perf_counter() - start_time
         model_name = _extract_model_name(state)
         has_answer, answer = _extract_answer(state)
+        retrieval_score, retrieval_floor = _extract_retrieval_evidence(
+            state, use_retrieval
+        )
 
         if not has_answer:
             return {
@@ -99,6 +153,8 @@ def run_single_task(
                 "error_type": "MissingAnswerError",
                 "error_message": "graph returned no answer field",
                 "duration_seconds": duration_seconds,
+                "retrieval_score": retrieval_score,
+                "retrieval_floor": retrieval_floor,
             }
 
         return {
@@ -114,6 +170,8 @@ def run_single_task(
             "error_type": None,
             "error_message": None,
             "duration_seconds": duration_seconds,
+            "retrieval_score": retrieval_score,
+            "retrieval_floor": retrieval_floor,
         }
     except Exception as exc:
         duration_seconds = time.perf_counter() - start_time
@@ -130,6 +188,8 @@ def run_single_task(
             "error_type": type(exc).__name__,
             "error_message": str(exc),
             "duration_seconds": duration_seconds,
+            "retrieval_score": None,
+            "retrieval_floor": None,
         }
 
 

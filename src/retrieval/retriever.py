@@ -5,7 +5,8 @@ from pathlib import Path
 from qdrant_client.models import PointStruct
 from src.retrieval.vector_db import create_memory
 
-RELEVANCE_SCORE_THRESHOLD: float = 0.5
+# Floor 0.30: measured lowest relevant 0.569, highest irrelevant 0.102.
+RELEVANCE_SCORE_THRESHOLD: float = 0.30
 
 
 @cache

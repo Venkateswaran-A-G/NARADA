@@ -19,6 +19,29 @@ def _write_tasks_csv(
             writer.writerow(row)
 
 
+def _write_pilot_csv(
+    csv_path: Path,
+    rows: list[tuple[str, str, str, str, str, str, str, str, str]],
+) -> None:
+    with csv_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(
+            [
+                "task_id",
+                "question",
+                "expected",
+                "category",
+                "tool_required",
+                "use_retrieval",
+                "document_path",
+                "difficulty",
+                "notes",
+            ]
+        )
+        for row in rows:
+            writer.writerow(row)
+
+
 class TestBenchmarkRunner(unittest.TestCase):
     def test_three_fake_tasks_completed_with_durations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -183,6 +206,169 @@ class TestBenchmarkRunner(unittest.TestCase):
 
             self.assertEqual(saved_runs[1]["model_name"], "model-run-2")
             self.assertEqual(saved_runs[1]["records"][0]["answer"], "Run 2 response")
+
+    def test_no_retrieval_records_null_score_not_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            csv_path = tmp_path / "benchmark.csv"
+            results_path = tmp_path / "results_log.json"
+            _write_pilot_csv(
+                csv_path,
+                [
+                    (
+                        "T-001",
+                        "What is the capital of France?",
+                        "Paris",
+                        "plain_answer",
+                        "",
+                        "no",
+                        "",
+                        "easy",
+                        "runner smoke test",
+                    ),
+                ],
+            )
+
+            def fake_invoke(payload: dict) -> dict:
+                self.assertIs(payload["use_retrieval"], False)
+                self.assertNotIn("document_path", payload)
+                return {
+                    "answer": "Paris",
+                    "model_name": "llama3.2:latest",
+                    "retrieval_score": 0.0,
+                    "retrieval_floor": 0.30,
+                }
+
+            with patch.object(benchmark_runner.compiled_graph, "invoke", side_effect=fake_invoke):
+                run_entry = benchmark_runner.run_benchmark(
+                    csv_path=csv_path,
+                    results_path=results_path,
+                )
+
+            record = run_entry["records"][0]
+            self.assertEqual(record["status"], "completed")
+            self.assertIsNone(record["retrieval_score"])
+            self.assertNotEqual(record["retrieval_score"], 0.0)
+            self.assertIsNone(record["retrieval_floor"])
+
+    def test_retrieval_records_float_score_and_floor(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            csv_path = tmp_path / "benchmark.csv"
+            results_path = tmp_path / "results_log.json"
+            _write_pilot_csv(
+                csv_path,
+                [
+                    (
+                        "T-002",
+                        "Which tool stores vectors and finds similar information?",
+                        "Qdrant stores vectors and finds similar information.",
+                        "retrieval",
+                        "",
+                        "yes",
+                        "",
+                        "easy",
+                        "relevant match expected",
+                    ),
+                ],
+            )
+
+            def fake_invoke(payload: dict) -> dict:
+                self.assertIs(payload["use_retrieval"], True)
+                return {
+                    "answer": "Qdrant stores vectors and finds similar information.",
+                    "model_name": "llama3.2:latest",
+                    "retrieval_score": 0.651,
+                    "retrieval_floor": 0.30,
+                }
+
+            with patch.object(benchmark_runner.compiled_graph, "invoke", side_effect=fake_invoke):
+                run_entry = benchmark_runner.run_benchmark(
+                    csv_path=csv_path,
+                    results_path=results_path,
+                )
+
+            record = run_entry["records"][0]
+            self.assertEqual(record["status"], "completed")
+            self.assertIsInstance(record["retrieval_score"], float)
+            self.assertEqual(record["retrieval_floor"], 0.30)
+
+    def test_t003_failure_does_not_stop_other_tasks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            csv_path = tmp_path / "benchmark.csv"
+            results_path = tmp_path / "results_log.json"
+            _write_pilot_csv(
+                csv_path,
+                [
+                    (
+                        "T-001",
+                        "What is the capital of France?",
+                        "Paris",
+                        "plain_answer",
+                        "",
+                        "no",
+                        "",
+                        "easy",
+                        "runner smoke test",
+                    ),
+                    (
+                        "T-002",
+                        "Which tool stores vectors and finds similar information?",
+                        "Qdrant stores vectors and finds similar information.",
+                        "retrieval",
+                        "",
+                        "yes",
+                        "",
+                        "easy",
+                        "relevant match expected",
+                    ),
+                    (
+                        "T-003",
+                        "Which tool stores vectors in a missing document?",
+                        "retrieval failure recorded",
+                        "error_path",
+                        "",
+                        "yes",
+                        "data/docs/missing.txt",
+                        "easy",
+                        "must fail and must not stop the run",
+                    ),
+                ],
+            )
+
+            verbatim_error = "[Errno 2] No such file or directory: 'data/docs/missing.txt'"
+
+            def fake_invoke(payload: dict) -> dict:
+                if payload.get("document_path") == "data/docs/missing.txt":
+                    raise FileNotFoundError(verbatim_error)
+                if payload["use_retrieval"]:
+                    return {
+                        "answer": "Qdrant",
+                        "model_name": "llama3.2:latest",
+                        "retrieval_score": 0.65,
+                        "retrieval_floor": 0.30,
+                    }
+                return {"answer": "Paris", "model_name": "llama3.2:latest"}
+
+            with patch.object(benchmark_runner.compiled_graph, "invoke", side_effect=fake_invoke):
+                run_entry = benchmark_runner.run_benchmark(
+                    csv_path=csv_path,
+                    results_path=results_path,
+                )
+
+            records_by_id = {r["task_id"]: r for r in run_entry["records"]}
+            self.assertEqual(set(records_by_id.keys()), {"T-001", "T-002", "T-003"})
+
+            self.assertEqual(records_by_id["T-001"]["status"], "completed")
+            self.assertEqual(records_by_id["T-002"]["status"], "completed")
+
+            failed = records_by_id["T-003"]
+            self.assertEqual(failed["status"], "failed")
+            self.assertEqual(failed["error_type"], "FileNotFoundError")
+            self.assertEqual(failed["error_message"], verbatim_error)
+            self.assertIsNone(failed["retrieval_score"])
+            self.assertIsNone(failed["retrieval_floor"])
 
 
 if __name__ == "__main__":

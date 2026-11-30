@@ -1,6 +1,6 @@
 from src.agent.model_factory import create_candidate_model
 from src.agent.state import State
-from src.retrieval.retriever import retrieve_text
+from src.retrieval.retriever import RELEVANCE_SCORE_THRESHOLD, retrieve_text_with_score
 
 def ask_llm(state:State):
     question = state["question"]
@@ -8,8 +8,11 @@ def ask_llm(state:State):
     use_retrieval = state.get("use_retrieval", False)
     document_path = state.get("document_path", None)
     model_input = question
+    retrieval_score = None
+    retrieval_floor = None
     if use_retrieval:
-        retrieved_text = retrieve_text(question, document_path=document_path)
+        retrieved_text, retrieval_score = retrieve_text_with_score(question, document_path=document_path)
+        retrieval_floor = RELEVANCE_SCORE_THRESHOLD
         if not retrieved_text or not retrieved_text.strip():
             raise ValueError("No text was retrieved from the document. This is a retrieval failure, not a model answer.")
         
@@ -23,4 +26,8 @@ def ask_llm(state:State):
 
     llm = create_candidate_model(model_name)
     response = llm.invoke(model_input)
-    return {"answer":response.content,"model_name":model_name}
+    result = {"answer":response.content,"model_name":model_name}
+    if use_retrieval:
+        result["retrieval_score"] = retrieval_score
+        result["retrieval_floor"] = retrieval_floor
+    return result
