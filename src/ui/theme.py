@@ -192,7 +192,9 @@ html, body, [data-testid="stAppViewContainer"] {
   border-radius: 13px;
 }
 
-.narada-stage-error { border-image: linear-gradient(135deg, var(--narada-rose), var(--narada-amber)) 1; }
+.narada-stage-error,
+.narada-stage-failed { border-image: linear-gradient(135deg, var(--narada-rose), var(--narada-amber)) 1; }
+.narada-stage-not_supported,
 .narada-stage-notimplemented { border-image: linear-gradient(135deg, var(--narada-amber), var(--narada-violet)) 1; }
 
 .narada-panel {

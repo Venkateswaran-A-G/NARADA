@@ -28,6 +28,7 @@ UPLOAD_FORMATS = {
     ".gguf": "GGUF",
     ".safetensors": "Safetensors",
 }
+STAGE_VIEW_STATES = {"ok", "failed", "not_supported"}
 COMPARISON_DIMENSIONS = (
     ("Correct rate", "correct_rate"),
     ("Tool-use rate", "tool_use_rate"),
@@ -633,6 +634,35 @@ def validate_upload(filename: str, size_bytes: int) -> dict[str, Any]:
     }
 
 
+def hosted_result_message(result: Mapping[str, Any] | Any) -> str:
+    """Describe a hosted client result without ever handling an API key."""
+    if not isinstance(result, Mapping):
+        return "The hosted client returned no result."
+    if result.get("ok") is True:
+        text = _text(result.get("text")) or "(empty reply recorded)"
+        return f"Connected; first-choice reply: {text}"
+    error_type = _text(result.get("error_type")) or "unknown_error"
+    message = _text(result.get("error_message")) or "no error message recorded"
+    return f"Connection failed: {error_type}: {message}"
+
+
+def import_stage_views(stages: list[Any] | tuple[Any, ...]) -> list[dict[str, str]]:
+    """Map importer stage dicts to theme state/detail fields verbatim."""
+    views: list[dict[str, str]] = []
+    for stage in stages:
+        if not isinstance(stage, Mapping):
+            continue
+        status = _text(stage.get("status"))
+        views.append(
+            {
+                "name": _text(stage.get("name")) or "Stage",
+                "state": status if status in STAGE_VIEW_STATES else "failed",
+                "detail": _text(stage.get("message")),
+            }
+        )
+    return views
+
+
 def compare_runs(
     run_a: Mapping[str, Any] | Any,
     run_b: Mapping[str, Any] | Any,
@@ -642,6 +672,16 @@ def compare_runs(
     """Compare two runs on tasks judged in both and completed in both."""
     records_a = _records(run_a)
     records_b = _records(run_b)
+    model_a = (
+        _text(run_a.get("model_name")) or "unknown model"
+        if isinstance(run_a, Mapping)
+        else "unknown model"
+    )
+    model_b = (
+        _text(run_b.get("model_name")) or "unknown model"
+        if isinstance(run_b, Mapping)
+        else "unknown model"
+    )
 
     judged_a = {
         _text(record.get("task_id")): record for record in records_a if _is_judged(record)
@@ -716,14 +756,19 @@ def compare_runs(
     judged_count_b = len(judged_b)
     if judged_count_a > judged_count_b:
         judged_sentence = (
-            f"{label_a} judged {judged_count_a} tasks and {label_b} judged {judged_count_b}."
+            f"Model {model_a} ({label_a}) judged {judged_count_a} tasks and "
+            f"model {model_b} ({label_b}) judged {judged_count_b}."
         )
     elif judged_count_b > judged_count_a:
         judged_sentence = (
-            f"{label_b} judged {judged_count_b} tasks and {label_a} judged {judged_count_a}."
+            f"Model {model_b} ({label_b}) judged {judged_count_b} tasks and "
+            f"model {model_a} ({label_a}) judged {judged_count_a}."
         )
     else:
-        judged_sentence = f"Both runs judged {judged_count_a} tasks."
+        judged_sentence = (
+            f"Model {model_a} ({label_a}) and model {model_b} ({label_b}) "
+            f"each judged {judged_count_a} tasks."
+        )
 
     rate_a = rates["a"]["correct_rate"]
     rate_b = rates["b"]["correct_rate"]
@@ -758,8 +803,8 @@ def compare_runs(
                 f"{len(common_completed)} tasks completed in both runs."
             ),
             (
-                "The comparison is limited to tasks both runs completed "
-                "and excludes tasks not judged on either side."
+                f"The comparison is limited to the {len(common_judged)} tasks "
+                "judged in both runs and excludes tasks not judged on either side."
             ),
         ]
     )
@@ -767,6 +812,8 @@ def compare_runs(
     return {
         "label_a": label_a,
         "label_b": label_b,
+        "model_a": model_a,
+        "model_b": model_b,
         "judged_counts": {"a": judged_count_a, "b": judged_count_b},
         "common_judged": common_judged,
         "common_completed": common_completed,

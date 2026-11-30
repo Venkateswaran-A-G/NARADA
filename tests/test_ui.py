@@ -223,6 +223,7 @@ class TestUi(unittest.TestCase):
     def test_compare_runs_excludes_not_judged_and_limits_claims_to_shared_tasks(self) -> None:
         run_a = {
             "run_id": "run-a",
+            "model_name": "model-a",
             "records": [
                 {
                     "task_id": "T1",
@@ -244,6 +245,7 @@ class TestUi(unittest.TestCase):
         }
         run_b = {
             "run_id": "run-b",
+            "model_name": "model-b",
             "records": [
                 {
                     "task_id": "T1",
@@ -275,6 +277,60 @@ class TestUi(unittest.TestCase):
         self.assertIn("higher correct rate", comparison["conclusion"])
         self.assertIn("tasks completed in both runs", comparison["conclusion"])
         self.assertIn("excludes tasks not judged", comparison["conclusion"])
+        self.assertIn("Model model-a", comparison["conclusion"])
+        self.assertIn("model model-b", comparison["conclusion"])
+        self.assertIn("limited to the 1 tasks judged in both runs", comparison["conclusion"])
+
+    def test_hosted_result_message_uses_backend_fields_and_no_key(self) -> None:
+        ok_message = components.hosted_result_message(
+            {"ok": True, "text": "pong"}
+        )
+        self.assertEqual(ok_message, "Connected; first-choice reply: pong")
+
+        failure_message = components.hosted_result_message(
+            {
+                "ok": False,
+                "error_type": "auth_error",
+                "error_message": "Hosted authentication failed (HTTP 401).",
+            }
+        )
+        self.assertIn("auth_error", failure_message)
+        self.assertIn("HTTP 401", failure_message)
+        self.assertNotIn("SECRET-KEY-DO-NOT-ECHO", failure_message)
+
+    def test_import_stage_views_preserve_backend_statuses_and_messages(self) -> None:
+        stages = [
+            {
+                "name": "Received",
+                "status": "ok",
+                "message": "Received candidate.gguf (8 bytes).",
+            },
+            {
+                "name": "Validated",
+                "status": "not_supported",
+                "message": (
+                    "Safetensors files require conversion to GGUF; "
+                    "conversion is not supported in this version."
+                ),
+            },
+            {
+                "name": "Registered",
+                "status": "failed",
+                "message": "Ollama create failed (CalledProcessError).",
+            },
+        ]
+        views = components.import_stage_views(stages)
+        self.assertEqual(
+            [view["state"] for view in views],
+            ["ok", "not_supported", "failed"],
+        )
+        self.assertEqual(
+            [view["name"] for view in views],
+            ["Received", "Validated", "Registered"],
+        )
+        self.assertEqual(views[1]["detail"], stages[1]["message"])
+        self.assertIn("not supported in this version", views[1]["detail"])
+        self.assertEqual(views[2]["detail"], stages[2]["message"])
 
 
 if __name__ == "__main__":

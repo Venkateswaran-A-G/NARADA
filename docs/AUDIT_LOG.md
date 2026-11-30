@@ -1544,3 +1544,410 @@ Wait for the next task.
 **Commit message**
 
 feat(ui): rebuild dashboard with charts traces and model lab
+
+---
+
+## AUD-009A — Hosted client, model importer and per-model benchmark runs
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-009A |
+| Date and time | 2026-11-30 16:27:22 +05:30 (Asia/Kolkata) |
+| Task name | Add three v1 backends and wire them into the existing dashboard |
+| Prompt summary | Add optional `--model` to the benchmark runner; build a mocked OpenAI-compatible hosted client; build a staged GGUF importer with Ollama create/list verification; add a safe installed-model registry; wire the Model lab and model-aware comparison; add 6 + 6 + 2 + 2 tests; rerun ten suites one at a time; gather live-run evidence; append this entry only. |
+| Branch and commit | `main` / `682313b` |
+| Files created | `src/models/__init__.py`, `src/models/hosted.py`, `src/models/importer.py`, `src/models/registry.py`, `tests/test_hosted.py`, `tests/test_importer.py`, `tests/test_registry.py` |
+| Files modified | `src/evaluator/benchmark_runner.py`, `src/ui/app.py`, `src/ui/components.py`, `src/ui/theme.py`, `tests/test_benchmark_runner.py`, `tests/test_ui.py`, `data/results_log.json`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+
+**Scope and constraints observed**
+
+- `src/agent/nodes.py`, `src/tools`, `src/retrieval` and `src/evaluator/judge.py` were not edited. `src/agent/state.py` already had `model_name`; it was not edited either.
+- No new heavy dependency was added. `httpx` was already installed at `0.28.1`; the importer and registry use only `subprocess`, `pathlib`, `re` and `uuid` from the standard library. No package was installed.
+- `.env` was not read, printed or modified. `.venv` was not modified. No git commit, push, checkout or reset was run.
+- Every expected failure is returned as a value. No expected backend failure is raised into the Streamlit UI.
+- No API key is logged, printed, written to disk or copied into an error message. The UI input is password-masked; the key exists only as an in-memory argument while the request runs.
+
+**Three subsystems**
+
+1. **Hosted chat client** — `src/models/hosted.py` exposes `chat(base_url, model, api_key, messages, timeout_seconds=60)` and `test_connection(base_url, model, api_key)`. It normalises a base URL to an endpoint ending in `/chat/completions`, adds `Authorization: Bearer <key>` only when a key is present, posts only `model` and role/content message pairs, and returns `{"ok": True, "text": ...}` from the first choice's message content. Failures return `auth_error`, `not_found`, `timeout`, `http_error` or `bad_response` with a generic `error_message`. `test_connection` sends the one-word prompt `ping` with a 15-second timeout. Response bodies and exception text are never copied into results, so a key cannot be echoed back.
+2. **GGUF importer and installed-model registry** — `src/models/importer.py` returns four ordered stage dicts with `name`, `status` and `message`. It accepts only `.gguf` and `.safetensors`; `.gguf` must start with `GGUF`; `.safetensors` is explicitly `not_supported` because conversion to GGUF is out of scope. Valid GGUF bytes are staged under `data/models` with a Modelfile containing `FROM`, registered with `ollama create <model_name>` at a 300-second timeout, and verified with `ollama list`. Success is reported only after the requested name appears in the list. Any failure after staging removes every file created by that attempt. `src/models/registry.py` wraps `ollama list` and returns `{"ok": True, "models": [{"name", "size", "modified"}]}` or `{"ok": False, "models": [], "error": ...}`; it never raises.
+3. **Per-model benchmark runs and comparison** — `src/evaluator/benchmark_runner.py` accepts optional `--model`, places the requested name in graph state as `model_name`, keeps that name on failed records, and preserves the original graph-derived name when `--model` is omitted. `src/ui/app.py` now calls the real registry, hosted test and importer; chart labels name each model, while the rule-based conclusion receives run-id labels so models are named exactly once. `src/ui/components.py` adds pure hosted-result and import-stage formatters; `src/ui/theme.py` adds styles for `failed` and `not_supported` stages.
+
+**Exact importer stage messages**
+
+The simulated `.gguf` import produced these four messages verbatim:
+
+```text
+Received candidate.gguf (21 bytes).
+Detected GGUF from the '.gguf' extension.
+GGUF magic bytes verified.
+Ollama created and listed fake:gguf.
+```
+
+The unsupported `.safetensors` path uses these exact messages:
+
+```text
+Safetensors files require conversion to GGUF; conversion is not supported in this version.
+Registration did not run because conversion to GGUF is not supported in this version.
+```
+
+The rejected-extension path uses this exact message:
+
+```text
+Unsupported format '.bin'; only .gguf and .safetensors are accepted.
+```
+
+**Environment and approved local model pull**
+
+`.\.venv\Scripts\python.exe -c "import httpx; print(httpx.__version__)"` printed `0.28.1`.
+
+`ollama list` printed:
+
+```text
+NAME               ID              SIZE      MODIFIED      
+qwen2.5:0.5b       a8b0c5157701    397 MB    3 minutes ago    
+llama3.2:latest    a80c4f17acd5    2.0 GB    2 weeks ago      
+```
+
+The approved `ollama pull qwen2.5:0.5b` completed. Its ANSI progress stream is not reproduced in full; the final stable lines were:
+
+```text
+pulling 005f95c74751: 100% ▕██████████████████▏  490 B
+verifying sha256 digest
+writing manifest
+success
+```
+
+**Step 1 evidence: two short live runs**
+
+Both benchmark commands produced no stdout. The stored values were read back with separate commands.
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --limit 2 --model llama3.2:latest
+```
+
+Output: `(no output)`
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe -c "import json; runs=json.load(open('data/results_log.json', encoding='utf-8')); run=runs[-1]; print('RUN_ID', run['run_id']); print('STORED_MODEL_NAME', run['model_name']); print('RECORD_MODEL_NAMES', [record['model_name'] for record in run['records']]); print('STATUSES', [record['status'] for record in run['records']]); print('VERDICTS', [record.get('judge',{}).get('verdict') for record in run['records']])"
+```
+
+Output:
+
+```text
+RUN_ID 2026-11-30T10:50:17.423515Z
+STORED_MODEL_NAME llama3.2:latest
+RECORD_MODEL_NAMES ['llama3.2:latest', 'llama3.2:latest']
+STATUSES ['completed', 'completed']
+VERDICTS ['correct', 'correct']
+```
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --limit 2 --model qwen2.5:0.5b
+```
+
+Output: `(no output)`
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe -c "import json; runs=json.load(open('data/results_log.json', encoding='utf-8')); run=runs[-1]; print('RUN_ID', run['run_id']); print('STORED_MODEL_NAME', run['model_name']); print('RECORD_MODEL_NAMES', [record['model_name'] for record in run['records']]); print('STATUSES', [record['status'] for record in run['records']]); print('VERDICTS', [record.get('judge',{}).get('verdict') for record in run['records']])"
+```
+
+Output:
+
+```text
+RUN_ID 2026-11-30T10:51:07.776237Z
+STORED_MODEL_NAME qwen2.5:0.5b
+RECORD_MODEL_NAMES ['qwen2.5:0.5b', 'qwen2.5:0.5b']
+STATUSES ['completed', 'completed']
+VERDICTS ['correct', 'correct']
+```
+
+**Registry evidence**
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe -c "import json; from src.models import registry; print(json.dumps(registry.list_models(), indent=2, ensure_ascii=False))"
+```
+
+Output:
+
+```json
+{
+  "ok": true,
+  "models": [
+    {
+      "name": "qwen2.5:0.5b",
+      "size": "397 MB",
+      "modified": "5 minutes ago"
+    },
+    {
+      "name": "llama3.2:latest",
+      "size": "2.0 GB",
+      "modified": "2 weeks ago"
+    }
+  ]
+}
+```
+
+**Simulated import evidence**
+
+The throwaway script `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_import_evidence.py` patched `importer.MODELS_DIR` to a temporary directory and `importer.subprocess.run` to a fake that returns `ollama list` output containing `fake:gguf`. Command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_import_evidence.py"
+```
+
+Output:
+
+```text
+[
+  {
+    "name": "Received",
+    "status": "ok",
+    "message": "Received candidate.gguf (21 bytes)."
+  },
+  {
+    "name": "Format checked",
+    "status": "ok",
+    "message": "Detected GGUF from the '.gguf' extension."
+  },
+  {
+    "name": "Validated",
+    "status": "ok",
+    "message": "GGUF magic bytes verified."
+  },
+  {
+    "name": "Registered",
+    "status": "ok",
+    "message": "Ollama created and listed fake:gguf."
+  }
+]
+MODELS_DIR_FILES ['Modelfile_fake_gguf_cf71552279', 'candidate_cf71552279.gguf']
+```
+
+This was a simulated import: no real `ollama create` ran and no real model file was parsed.
+
+**Comparison evidence**
+
+The throwaway script `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_compare_evidence.py` reads the last two saved runs and calls the pure `compare_runs()` helper with run-id labels. Command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_compare_evidence.py"
+```
+
+Output:
+
+```text
+RUN_A 2026-11-30T10:50:17.423515Z llama3.2:latest
+RUN_B 2026-11-30T10:51:07.776237Z qwen2.5:0.5b
+LABEL_A 2026-11-30T10:50:17.423515Z
+LABEL_B 2026-11-30T10:51:07.776237Z
+CONCLUSION Model llama3.2:latest (2026-11-30T10:50:17.423515Z) and model qwen2.5:0.5b (2026-11-30T10:51:07.776237Z) each judged 2 tasks. On the 2 tasks judged in both runs, both runs had the same correct rate (100.0%). Tool-use, grounded and failure rates use the 2 tasks completed in both runs. The comparison is limited to the 2 tasks judged in both runs and excludes tasks not judged on either side.
+```
+
+An earlier version passed chart labels containing both model and run id into the conclusion, which duplicated the model name. The wiring was changed so chart legends use `model (run_id)` while the conclusion uses only `run_id` and prepends the stored model name once.
+
+**UI execution evidence**
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_apptest_probe.py"
+```
+
+Final output after fixing a `status`/`state` key mismatch found by the first AppTest run:
+
+```text
+2026-11-30 16:27:04.206 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+APP_TEST_EXCEPTIONS 0
+APP_TEST_TABS 4
+APP_TEST_BUTTONS 3
+APP_TEST_BUTTON_KEYS ['ask_run', 'refresh_models', 'test_hosted_connection']
+APP_TEST_SELECTBOXES 4
+APP_TEST_TEXT_INPUTS 5
+APP_TEST_FILE_UPLOADERS 1
+AFTER_HOSTED_CLICK_EXCEPTIONS 0
+AFTER_HOSTED_CLICK_ERRORS 1
+HOSTED_ERROR_TEXT Connection failed: bad_response: A valid http:// or https:// Base URL is required.
+AFTER_UPLOAD_BUTTON_KEYS ['ask_run', 'refresh_models', 'test_hosted_connection', 'import_model_button']
+IMPORT_NAME_VALUE fake:gguf
+BEFORE_IMPORT_BUTTON_KEYS ['ask_run', 'refresh_models', 'test_hosted_connection', 'import_model_button']
+IMPORT_BACKEND_CALLS 1
+AFTER_IMPORT_EXCEPTIONS 0
+AFTER_IMPORT_SUCCESS 1
+IMPORT_SUCCESS_TEXT Imported fake:gguf and verified it with ollama list.
+```
+
+The hosted click used empty inputs, so the real client returned its local `bad_response` value without making a network call. The import click patched `src.models.importer.import_model` to return the simulated stages above.
+
+Server proof: `.\.venv\Scripts\python.exe -m streamlit run src/ui/app.py --server.headless true` was started by `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_streamlit_probe.ps1`, which fetched the parsed URL and stopped the process. Verbatim output:
+
+```text
+PARSED_URL http://localhost:8501
+HTTP_STATUS 200
+PROCESS_EXIT 
+STREAMLIT_OUTPUT_BEGIN
+
+  You can now view your Streamlit app in your browser.
+
+  Local URL: http://localhost:8501
+  Network URL: http://192.168.1.10:8501
+  External URL: http://27.7.112.230:8501
+
+2026-11-30 16:27:11.839 Uvicorn server started on :::8501
+STREAMLIT_OUTPUT_END
+TRACEBACK_FOUND false
+```
+
+`.\.venv\Scripts\python.exe -m compileall -q src/models src/ui src/evaluator/benchmark_runner.py tests` produced no output and exit code 0.
+
+**Test results**
+
+Every suite was run one at a time with `.\.venv\Scripts\python.exe -m unittest discover -s tests -p <pattern> -v` from `D:\NARADA`. The exact count/status lines are recorded here.
+
+| Suite | Tests | Exact count/status line | Notes |
+|---|---:|---|---|
+| `test_hosted.py` | 6 | `Ran 6 tests in 0.005s` / `OK` | new; `httpx.MockTransport` only |
+| `test_importer.py` | 6 | `Ran 6 tests in 0.035s` / `OK` | new; subprocess patched; no real `ollama create` |
+| `test_registry.py` | 2 | `Ran 2 tests in 0.001s` / `OK` | new; subprocess patched |
+| `test_dataset.py` | 7 | `Ran 7 tests in 0.006s` / `OK` | unchanged regression |
+| `test_agent_retrieval.py` | 2 | `Ran 2 tests in 2.954s` / `OK` | unchanged; HF Hub warning and weights progress |
+| `test_agent_tools.py` | 7 | `Ran 7 tests in 0.011s` / `OK` | unchanged regression |
+| `test_benchmark_runner.py` | 7 | `Ran 7 tests in 0.062s` / `OK` | modified to prove `--model` and unchanged omitted-model behaviour |
+| `test_judge.py` | 7 | `Ran 7 tests in 0.002s` / `OK` | unchanged regression |
+| `test_retriever.py` | 7 | `Ran 7 tests in 4.706s` / `OK` | unchanged; HF Hub warning and weights progress |
+| `test_model_selection.py` | 3 | `Ran 3 tests in 1.205s` / `OK` | unchanged; one `ResourceWarning: unclosed <socket.socket ... 127.0.0.1:11434>` |
+| `test_mock_tools.py` | 4 | `Ran 4 tests in 0.031s` / `OK` | unchanged regression |
+| `test_real_apis.py` | 6 | `Ran 6 tests in 0.000s` / `OK (skipped=1)` | unchanged; `NARADA_LIVE_WEATHER`-gated live skip |
+| `test_ui.py` | 12 | `Ran 12 tests in 0.040s` / `OK` | final rerun; original 10 kept and 2 added |
+
+The final `test_ui.py` run printed all twelve test names followed by:
+
+```text
+----------------------------------------------------------------------
+Ran 12 tests in 0.040s
+
+OK
+```
+
+**Security checks**
+
+- The sentinel `SECRET-KEY-DO-NOT-ECHO` appears only inside mocked test input; assertions verify it is absent from returned results and formatted UI messages.
+- Hosted error messages use status codes or exception class names only. No response body or exception text is returned.
+- The API key is not added to `st.session_state` by name by this task and is never written to a file.
+- The import test creates temporary directories under `C:\Users\Venkateswaran\AppData\Local\Temp\opencode`; no real model was added to the machine's Ollama store by the simulated evidence.
+
+**What works**
+
+- Both required live runs completed, stored the requested `model_name`, and preserved it on each record.
+- `list_models()` printed the two installed models with name, size and modified time.
+- The hosted client's success, auth, not-found, timeout, HTTP-error and malformed-response paths are covered by mocked-transport tests.
+- The importer's valid GGUF, bad magic bytes, unsupported extension, unsupported Safetensors, create failure and missing-name verification failure paths are covered with patched subprocess calls.
+- All ten required regression counts are unchanged except `test_ui.py`, which intentionally increased from 10 to 12.
+- AppTest renders the four tabs, shows a real hosted failure value, calls the importer backend on upload, and finishes with zero exceptions.
+- The headless Streamlit server starts, returns HTTP 200 and prints no traceback.
+- The comparison conclusion names both stored models and limits its claim to the tasks judged in both runs.
+
+**What is missing**
+
+- No real hosted credential was available, so no real hosted HTTP request was made.
+- No real GGUF model file was available, so no real `ollama create` was run by the importer evidence.
+- No human visual review or browser screenshot was produced for the changed Model lab and Comparison panels.
+
+**Plain evidence limitation**
+
+A hosted connection needs a real Base URL, model name and API key to be exercised end to end. A real import needs a real GGUF file and a working Ollama daemon; the simulated fake file only proves stage flow and cleanup logic.
+
+**Risks found**
+
+- The registry parser assumes the standard `ollama list` header layout. Unusual locale or future CLI changes could produce `unavailable` fields; it still returns a value and never raises.
+- A failed import after `ollama create` removes staged files but cannot undo an Ollama-side registration that succeeded before verification failed.
+- The hosted client does not retry transient failures and does not stream responses; this is a v1 proof of connectivity only.
+- Uploaded bytes are held in memory until the import button is pressed; very large GGUF files may be limited by the browser and Streamlit upload settings.
+
+**Decisions taken**
+
+- Kept all backend calls behind small wrapper functions in `app.py` so the pure helpers remain testable and patchable.
+- Reused `httpx` instead of adding a new dependency and used `subprocess` for Ollama as required.
+- Returned generic hosted error text rather than response bodies to make key leakage structurally impossible.
+- Kept the legacy `validate_upload()` metadata helper and its original test, but wired the Model lab to the new importer so real stages are shown.
+- Used model-bearing names for chart legends and run-id-only labels for the written conclusion to avoid naming a model twice.
+- Appended this entry instead of rewriting AUD-000 through AUD-009.
+
+**Known gaps**
+
+- No FastAPI or middleware work, no browser automation, no screenshot, no real hosted call and no real GGUF import.
+- No commit was made; the working tree contains the source, test and evidence changes listed above.
+
+**Final diff state**
+
+`git status --short` printed:
+
+```text
+ M data/results_log.json
+ M src/evaluator/benchmark_runner.py
+ M src/ui/app.py
+ M src/ui/components.py
+ M src/ui/theme.py
+ M tests/test_benchmark_runner.py
+ M tests/test_ui.py
+?? src/models/
+?? tests/test_hosted.py
+?? tests/test_importer.py
+?? tests/test_registry.py
+```
+
+`git diff --numstat` printed Git's LF/CRLF warnings for `src/ui/app.py`, `src/ui/components.py`, `src/ui/theme.py` and `tests/test_ui.py`, then:
+
+```text
+194	0	data/results_log.json
+19	4	src/evaluator/benchmark_runner.py
+115	36	src/ui/app.py
+52	5	src/ui/components.py
+3	1	src/ui/theme.py
+6	3	tests/test_benchmark_runner.py
+56	0	tests/test_ui.py
+```
+
+**Whitespace check**
+
+`git diff --check` exited 1 because the verbatim evidence blocks preserve trailing spaces from `ollama list` and from the `PROCESS_EXIT` line. Its exact output was:
+
+```text
+warning: in the working copy of 'src/ui/app.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/ui/components.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/ui/theme.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_ui.py', LF will be replaced by CRLF the next time Git touches it
+docs/AUDIT_LOG.md:1608: trailing whitespace.
++NAME               ID              SIZE      MODIFIED      
+docs/AUDIT_LOG.md:1609: trailing whitespace.
++qwen2.5:0.5b       a8b0c5157701    397 MB    3 minutes ago    
+docs/AUDIT_LOG.md:1610: trailing whitespace.
++llama3.2:latest    a80c4f17acd5    2.0 GB    2 weeks ago      
+docs/AUDIT_LOG.md:1798: trailing whitespace.
++PROCESS_EXIT 
+```
+
+Those lines were left unchanged to keep the captured output exact.
+
+**Unproven claims**
+
+the hosted client has been verified only against a mocked transport; the importer has been verified against a simulated file; neither has been exercised end to end with real credentials or a real model file
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+feat(models): add hosted client model import and per-model runs

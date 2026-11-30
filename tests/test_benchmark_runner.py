@@ -58,9 +58,10 @@ class TestBenchmarkRunner(unittest.TestCase):
             )
 
             def fake_invoke(payload: dict) -> dict:
+                self.assertEqual(payload["model_name"], "cli-model")
                 return {
                     "answer": f"Answer to: {payload['question']}",
-                    "model_name": "gemini-test-model",
+                    "model_name": payload["model_name"],
                 }
 
             with patch.object(benchmark_runner.compiled_graph, "invoke", side_effect=fake_invoke) as mock_invoke:
@@ -68,11 +69,12 @@ class TestBenchmarkRunner(unittest.TestCase):
                     csv_path=csv_path,
                     results_path=results_path,
                     judge_enabled=False,
+                    model_name="cli-model",
                 )
 
             self.assertEqual(mock_invoke.call_count, 3)
             self.assertEqual(len(run_entry["records"]), 3)
-            self.assertEqual(run_entry["model_name"], "gemini-test-model")
+            self.assertEqual(run_entry["model_name"], "cli-model")
 
             for record in run_entry["records"]:
                 self.assertEqual(record["status"], "completed")
@@ -80,7 +82,7 @@ class TestBenchmarkRunner(unittest.TestCase):
                 self.assertIsNone(record["error_message"])
                 self.assertIsInstance(record["duration_seconds"], float)
                 self.assertGreaterEqual(record["duration_seconds"], 0.0)
-                self.assertEqual(record["model_name"], "gemini-test-model")
+                self.assertEqual(record["model_name"], "cli-model")
                 self.assertIsInstance(record["answer"], str)
                 self.assertTrue(len(record["answer"]) > 0)
 
@@ -237,6 +239,7 @@ class TestBenchmarkRunner(unittest.TestCase):
             def fake_invoke(payload: dict) -> dict:
                 self.assertIs(payload["use_retrieval"], False)
                 self.assertNotIn("document_path", payload)
+                self.assertNotIn("model_name", payload)
                 return {
                     "answer": "Paris",
                     "model_name": "llama3.2:latest",

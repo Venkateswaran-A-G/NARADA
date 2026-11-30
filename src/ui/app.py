@@ -40,6 +40,31 @@ def summarize_run(run: Mapping[str, Any] | Any) -> dict[str, Any]:
     return components.summarize_run(run)
 
 
+def _list_registered_models() -> dict[str, Any]:
+    """Expose the registry backend so tests can patch it."""
+    from src.models import registry
+
+    return registry.list_models()
+
+
+def _test_hosted_connection(base_url: str, model: str, api_key: str | None) -> dict[str, Any]:
+    """Expose the hosted backend so tests can patch it."""
+    from src.models import hosted
+
+    return hosted.test_connection(base_url, model, api_key)
+
+
+def _import_model(
+    file_bytes: bytes,
+    filename: str,
+    model_name: str,
+) -> list[dict[str, str]]:
+    """Expose the importer backend so tests can patch it."""
+    from src.models import importer
+
+    return importer.import_model(file_bytes, filename, model_name)
+
+
 def _escape(value: Any) -> str:
     return html.escape("" if value is None else str(value), quote=True)
 
@@ -229,53 +254,72 @@ def _render_model_lab_tab() -> None:
     st.header("Model lab", icon=":material/tune:")
 
     def refresh_models() -> None:
-        st.session_state["installed_model_rows"] = components.installed_model_rows(
-            _run_ollama_list
-        )
+        st.session_state["installed_models_result"] = _list_registered_models()
 
-    if "installed_model_rows" not in st.session_state:
+    if "installed_models_result" not in st.session_state:
         refresh_models()
 
     model_col, hosted_col = st.columns(2)
     with model_col:
         st.subheader("Installed models")
         st.button("Refresh models", on_click=refresh_models, key="refresh_models")
-        rows = st.session_state.get("installed_model_rows") or []
+        result = st.session_state.get("installed_models_result") or {}
+        rows = result.get("models") if isinstance(result, Mapping) else []
         if rows:
             st.dataframe(
                 rows,
                 width="stretch",
-                alt="Installed Ollama models with size and modified date",
+                alt="Installed Ollama models with name, size and modified date",
             )
+        elif isinstance(result, Mapping) and result.get("error"):
+            st.error(str(result["error"]))
         else:
             st.caption("No Ollama models were listed.")
 
     with hosted_col:
         st.subheader("Hosted connection")
-        st.warning(
-            "Hosted connections are not implemented yet.",
-            icon=":material/construction:",
-        )
         st.caption(
-            "No hosted connector exists in the backend. The form is disabled and no "
-            "connection attempt is made."
+            "OpenAI-compatible endpoint. The API key is masked and is only passed "
+            "in memory to the request."
         )
-        st.text_input("Provider", value="", disabled=True, key="hosted_provider")
-        st.text_input("Base URL", value="", disabled=True, key="hosted_base_url")
-        st.text_input("Model name", value="", disabled=True, key="hosted_model_name")
         st.text_input(
-            "API key",
-            value="",
-            type="password",
-            disabled=True,
-            key="hosted_api_key",
+            "Provider",
+            value="OpenAI-compatible",
+            key="hosted_provider",
         )
-        st.button("Test connection", disabled=True, key="test_hosted_connection")
+        base_url = st.text_input(
+            "Base URL",
+            value="",
+            placeholder="https://api.example.com/v1",
+            key="hosted_base_url",
+        )
+        hosted_model = st.text_input("Model name", value="", key="hosted_model_name")
+        api_key = st.text_input("API key", value="", type="password")
+
+        if st.button("Test connection", key="test_hosted_connection"):
+            try:
+                hosted_result = _test_hosted_connection(base_url, hosted_model, api_key)
+            except Exception as exc:
+                hosted_result = {
+                    "ok": False,
+                    "error_type": "unexpected_error",
+                    "error_message": f"Hosted test failed ({type(exc).__name__}).",
+                }
+            st.session_state["hosted_result"] = hosted_result
+
+        saved_result = st.session_state.get("hosted_result")
+        if saved_result is not None:
+            message = components.hosted_result_message(saved_result)
+            if isinstance(saved_result, Mapping) and saved_result.get("ok") is True:
+                st.success(message)
+            else:
+                st.error(message)
 
     st.subheader("Model file upload")
     st.caption(
-        "Accepted extensions: .gguf and .safetensors. This pipeline displays real "
-        "filename and size metadata only; it writes no file."
+        "Accepted extensions: .gguf and .safetensors. A .gguf file must begin with "
+        "GGUF magic bytes. Safetensors files require conversion to GGUF; conversion "
+        "is not supported in this version."
     )
     uploaded = st.file_uploader("Choose a model file", type=None, key="model_file_upload")
     if uploaded is None:
@@ -283,24 +327,52 @@ def _render_model_lab_tab() -> None:
         return
 
     payload = uploaded.getvalue()
-    result = components.validate_upload(uploaded.name, len(payload))
-    st.write(f"Filename: {result['filename']}")
-    st.write(f"Size: {result['size_bytes']:,} bytes")
-    st.write(f"Detected format: {result['detected_format']}")
-    if result["accepted"]:
-        st.caption(result["message"])
-    else:
-        st.error(result["message"])
+    import_name = st.text_input(
+        "Ollama model name",
+        value="",
+        placeholder="candidate:latest",
+        key="import_model_name",
+    )
+    st.write(f"Filename: {uploaded.name}")
+    st.write(f"Size: {len(payload):,} bytes")
 
-    stages = "".join(
+    if st.button("Import model", key="import_model_button"):
+        if not import_name.strip():
+            st.error("Enter an Ollama model name before importing.")
+        else:
+            with st.spinner("Importing model..."):
+                stages = _import_model(payload, uploaded.name, import_name.strip())
+            st.session_state["import_result"] = {
+                "filename": uploaded.name,
+                "size_bytes": len(payload),
+                "model_name": import_name.strip(),
+                "stages": stages,
+            }
+
+    saved_import = st.session_state.get("import_result")
+    if not isinstance(saved_import, Mapping) or not saved_import.get("stages"):
+        return
+
+    stage_views = components.import_stage_views(saved_import["stages"])
+    stages_html = "".join(
         theme.STAGE_TEMPLATE.format(
             name=_escape(stage["name"]),
             detail=_escape(stage["detail"]),
             state=_escape(stage["state"]),
         )
-        for stage in result["stages"]
+        for stage in stage_views
     )
-    st.html(f'<div class="narada-stage-grid">{stages}</div>')
+    st.html(f'<div class="narada-stage-grid">{stages_html}</div>')
+
+    statuses = [stage["state"] for stage in stage_views]
+    if "failed" in statuses:
+        st.error("Import failed; no partial files were kept.")
+    elif "not_supported" in statuses:
+        st.warning("This format cannot be registered in this version.")
+    else:
+        st.success(
+            f"Imported {saved_import.get('model_name')} and verified it with ollama list."
+        )
 
 
 def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
@@ -318,8 +390,10 @@ def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
     run_b = runs[labels.index(label_b)]
     records_a = run_a.get("records") if isinstance(run_a.get("records"), list) else []
     records_b = run_b.get("records") if isinstance(run_b.get("records"), list) else []
-    short_a = f"Run A ({components._text(run_a.get('run_id')) or 'unknown'})"
-    short_b = f"Run B ({components._text(run_b.get('run_id')) or 'unknown'})"
+    model_a = components._text(run_a.get("model_name")) or "unknown model"
+    model_b = components._text(run_b.get("model_name")) or "unknown model"
+    short_a = f"{model_a} ({components._text(run_a.get('run_id')) or 'unknown'})"
+    short_b = f"{model_b} ({components._text(run_b.get('run_id')) or 'unknown'})"
 
     _show_chart(
         "comparison_verdicts",
@@ -330,7 +404,12 @@ def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
         charts.comparison_radar_chart(records_a, records_b, short_a, short_b),
     )
 
-    comparison = components.compare_runs(run_a, run_b, short_a, short_b)
+    comparison = components.compare_runs(
+        run_a,
+        run_b,
+        components._text(run_a.get("run_id")) or "run A",
+        components._text(run_b.get("run_id")) or "run B",
+    )
     st.subheader("Written conclusion")
     st.write(comparison["conclusion"])
     st.caption("Rule-based from stored records; no model was called for this comparison.")

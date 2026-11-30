@@ -158,6 +158,7 @@ def _resolve_run_model_name(records: list[dict[str, Any]]) -> str:
 def run_single_task(
     task: dict[str, Any],
     graph_obj: Any = compiled_graph,
+    model_name: str | None = None,
 ) -> dict[str, Any]:
     """Execute a single benchmark task against the compiled graph and time it."""
     task_id = str(task["task_id"])
@@ -165,12 +166,19 @@ def run_single_task(
     use_retrieval = bool(task.get("use_retrieval", False))
     use_tools = _derive_use_tools(task)
     document_path = task.get("document_path")
+    requested_model = (
+        model_name.strip()
+        if isinstance(model_name, str) and model_name.strip()
+        else None
+    )
 
     invoke_payload: dict[str, Any] = {
         "question": question,
         "use_retrieval": use_retrieval,
         "use_tools": use_tools,
     }
+    if requested_model:
+        invoke_payload["model_name"] = requested_model
     if document_path:
         invoke_payload["document_path"] = document_path
 
@@ -243,7 +251,7 @@ def run_single_task(
             "difficulty": task.get("difficulty"),
             "status": "failed",
             "answer": None,
-            "model_name": "unknown",
+            "model_name": requested_model or "unknown",
             "error_type": type(exc).__name__,
             "error_message": str(exc),
             "duration_seconds": duration_seconds,
@@ -288,8 +296,9 @@ def run_benchmark(
     judge_model_name: str = DEFAULT_JUDGE_MODEL,
     judge_model_obj: Any | None = None,
     limit: int | None = None,
+    model_name: str | None = None,
 ) -> dict[str, Any]:
-    """Run tasks in the benchmark CSV, optionally limiting to the first N rows."""
+    """Run tasks in the benchmark CSV, optionally with one requested model."""
     tasks = load_benchmark_tasks(csv_path)
     if limit is not None:
         if isinstance(limit, bool) or not isinstance(limit, int):
@@ -298,7 +307,7 @@ def run_benchmark(
             raise ValueError("limit must be non-negative")
         tasks = tasks[:limit]
     records = [
-        run_single_task(task=task, graph_obj=graph_obj)
+        run_single_task(task=task, graph_obj=graph_obj, model_name=model_name)
         for task in tasks
     ]
 
@@ -343,8 +352,14 @@ def main() -> None:
         default=None,
         help="Run only the first N tasks; omit to run every row.",
     )
+    parser.add_argument(
+        "--model",
+        type=str,
+        default=None,
+        help="Model name to place in graph state; omit to keep the graph default.",
+    )
     args = parser.parse_args()
-    run_benchmark(judge_enabled=True, limit=args.limit)
+    run_benchmark(judge_enabled=True, limit=args.limit, model_name=args.model)
 
 
 if __name__ == "__main__":
