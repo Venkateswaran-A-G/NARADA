@@ -265,11 +265,14 @@ def _extract_tool_evidence(state: Any) -> tuple[list[Any], str | None]:
 
 
 def _derive_use_tools(task: dict[str, Any]) -> bool:
-    """Opt into tools only when the existing tool_required column is non-empty."""
+    """Opt into tools only for an explicit tool name, not for 'none' or a blank cell."""
     raw_tool_required = task.get("tool_required")
     if raw_tool_required is None:
         return False
-    return bool(str(raw_tool_required).strip())
+    normalized = str(raw_tool_required).strip().lower()
+    if normalized in {"", "none", "no", "false"}:
+        return False
+    return True
 
 
 def _attach_judge_result(
@@ -571,6 +574,17 @@ def rejudge_run(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the NARADA benchmark.")
     parser.add_argument(
+        "--dataset",
+        type=Path,
+        default=DEFAULT_CSV_PATH,
+        help="Task CSV to run; defaults to data/benchmark.csv.",
+    )
+    parser.add_argument(
+        "--dataset-info",
+        action="store_true",
+        help="Print the resolved dataset path and row count, then exit without running tasks.",
+    )
+    parser.add_argument(
         "--limit",
         type=int,
         default=None,
@@ -596,10 +610,15 @@ def main() -> None:
         help="Re-judge the stored answers of an existing run without calling the answer model.",
     )
     args = parser.parse_args()
+    if args.dataset_info:
+        tasks = load_benchmark_tasks(args.dataset)
+        print(f"DATASET {args.dataset} ROWS {len(tasks)}")
+        return
     if args.rejudge:
         rejudge_run(run_id=args.rejudge)
         return
     run_benchmark(
+        csv_path=args.dataset,
         judge_enabled=True,
         limit=args.limit,
         offset=args.offset,

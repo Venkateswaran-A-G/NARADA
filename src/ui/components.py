@@ -21,7 +21,7 @@ MIN_FULL_RUN_TASKS = 25
 VERDICT_KEYS = ("correct", "incorrect", "inconclusive", "not_judged")
 FAILURE_KEYS = ("MissingAnswerError", "FileNotFoundError", "TimeoutError", "Other")
 DIFFICULTY_KEYS = ("easy", "medium", "hard")
-NO_SCORE_BUCKET = "decided by rule — no judge score"
+NO_SCORE_BUCKET = "no judge score"
 JUDGED_VERDICTS = frozenset({"correct", "incorrect", "inconclusive"})
 STATUS_COLORS = {
     "completed": "#6ee7f9",

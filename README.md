@@ -30,6 +30,18 @@ Run a slice with `--limit` and `--offset`:
 .\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --model qwen2.5:0.5b --limit 3 --offset 100
 ```
 
+Run the supplementary ten-task retrieval set without changing the 150-task dataset:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --dataset data/benchmark_retrieval.csv
+```
+
+Print the resolved dataset path and row count without running tasks:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --dataset-info
+```
+
 Re-judge stored answers from an existing run without calling the answer model again:
 
 ```powershell
@@ -55,7 +67,8 @@ Run the full test suite:
 - The runner records the question, answer, category, status, duration, tool events and judge result for every task, then appends the whole run to `data/results_log.json` with a run id based on the finish time.
 - Answers are graded with rubric `1.3.0`. A rule layer first decides clear refusals and tool-error strings; other answers go to the judge model.
 - The local retrieval path uses Qdrant with a retrieval floor of `0.30`. The two stored comparison runs contain no tool records with retrieval scores, so no retrieval claim is made from them.
-- `--limit` and `--offset` select a slice for a smaller run. `--rejudge` re-grades stored answers and appends a new run with its own run id.
+- `--dataset` selects a task CSV and defaults to `data/benchmark.csv`; `--dataset-info` prints the resolved path and row count without running tasks. `--limit` and `--offset` select a slice for a smaller run. `--rejudge` re-grades stored answers and appends a new run with its own run id.
+- The supplementary retrieval CSV uses `tool_required none`, so the runner offers no mock or live tools and every answer must come from retrieved text in `data/docs/sample.txt`.
 
 ## Results
 
@@ -67,6 +80,25 @@ Both runs below share the same 150 judged task ids. No answer model was rerun to
 | `2026-11-30T13:56:38.793025Z` | `qwen2.5:0.5b` | 82/150 (54.7%) | 80/114 (70.2%) | 69/116 (59.5%) | 114/150 (76.0%) | 0.518394 s | 2/36 (5.6%) |
 
 The rule layer decided 24 tasks in the first run and 34 in the second; the judge decided 126 and 116 tasks respectively.
+
+## Retrieval supplement
+
+**This ten-task set is supplementary. It is not part of the 150-task headline result, and no main-model run was rerun or re-judged to produce it.** The command was `.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --dataset data/benchmark_retrieval.csv`. Stored run id: `2026-11-30T15:25:51.436637Z`, model `llama3.2:latest`.
+
+| Task | Verdict | Judged by | `retrieval_score` | Retrieved text present and not truncated |
+|---|---|---|---:|---|
+| `R-001` | correct | judge | 0.8738721620472242 | yes |
+| `R-002` | correct | judge | 0.7927150615727612 | yes |
+| `R-003` | correct | judge | 0.7745190316711974 | yes |
+| `R-004` | correct | judge | 0.8235567216224375 | yes |
+| `R-005` | correct | judge | 0.6882938397108027 | yes |
+| `R-006` | correct | judge | 0.7684344729713166 | yes |
+| `R-007` | correct | judge | 0.8649128305933249 | yes |
+| `R-008` | incorrect | judge | 0.8277578834725716 | yes |
+| `R-009` | correct | judge | 0.6958135140281879 | yes |
+| `R-010` | correct | judge | 0.7852484431324567 | yes |
+
+Rows: 10. Completed: 10. Tool events: 0. Verdicts: 9 correct, 1 incorrect, 0 inconclusive, 0 not judged. All 10 verdicts were judge-decided; the rule layer decided 0. The floor is `0.30`: 10 scores are at or above it and 0 are below it; the minimum is `0.6882938397108027` and the maximum is `0.8738721620472242`. All 10 records have `retrieved_text` present and `retrieved_text_truncated = false`; 0 are truncated. `R-008` is the incorrect verdict: the judge rejected an answer that said the answer could not be found, while the expected field states that corpus code `NP-999` is absent. The rubric and rule markers were not changed.
 
 ## Screenshots
 
@@ -97,7 +129,7 @@ All five images were captured with browser zoom at 100% (CSS zoom `1`, visual vi
 - **Merged correct** counts `correct` verdicts over all 150 judged tasks, whether the verdict came from the rule layer or the judge.
 - **Grounded only** conditions on tasks with at least one recorded tool event. **Ungrounded** means no tool event was recorded.
 - The ungrounded correct rate is an upper bound on guessability for these 150 tasks only. It does not measure the model's world knowledge, because the model that skipped tools may have skipped them for unrelated reasons.
-- The Run details judge-score chart puts every task in one bucket: `0.0` has 67, `0.8` has 1, `1.0` has 81 and `decided by rule — no judge score` has 1, for a displayed total of 150/150.
+- The Run details judge-score chart puts every task in one bucket: `0.0` has 67, `0.8` has 1, `1.0` has 81 and `no judge score` has 1, for a displayed total of 150/150.
 - The comparison table adds inconclusive counts of 1 for `qwen2.5:0.5b` and 0 for `llama3.2:latest`; each run's correct + incorrect + inconclusive is 150/150 shared judged tasks.
 - The comparison radar uses four unique axes: correct rate, tool-event share, correct rate on grounded tasks and correct rate on ungrounded tasks. It repeats no first axis and drops an axis only when a selected run has a zero denominator.
 - The gap between the two merged rates is `0.306667` (44/150). The judge's measured instability is larger in count: **23 of 150** verdicts moved at least once and **6** moved twice across three rubric versions with every answer frozen.
@@ -118,7 +150,7 @@ Planned rows are listed only to state status. They are not part of the measured 
 | unittest suite | Built | `tests/`; full-suite command in Quick start |
 | Hosted API client | Planned | Not counted as built in this README |
 | GGUF import | Planned | Not counted as built in this README |
-| Ten retrieval tasks | Planned | Not counted as built in this README |
+| Ten retrieval tasks | Built | `data/benchmark_retrieval.csv`; run `2026-11-30T15:25:51.436637Z`; `docs/AUDIT_LOG.md` AUD-012 |
 
 ## Known limitations
 
@@ -127,6 +159,8 @@ Planned rows are listed only to state status. They are not part of the measured 
 - There is one run per model, so these numbers are not repeated trials.
 - The tasks are designed for this benchmark; they are not a random sample of real work.
 - The Run details failure chart counts only records with a non-null `error_type`; a clean run shows `No failed tasks in this run.` and prints a bucket total of 0.
+- The comparison radar's ungrounded axis still has no numeric denominator. Adding a truthful per-run denominator needs more than a one-line change, so the label was left alone and the inaccuracy is recorded in `docs/AUDIT_LOG.md` AUD-012.
+- In the supplementary retrieval run, the judge marked `R-008` incorrect even though its answer said the answer could not be found and the expected field states that `NP-999` is absent. No rubric or rule marker was changed to force agreement.
 - This project was built and tested on Windows only.
 
 ## Project layout and audit-entry guide
@@ -142,6 +176,7 @@ NARADA/
 │   └── ui/             # Streamlit app, panels, charts and theme
 ├── data/
 │   ├── benchmark.csv   # 150-task dataset
+│   ├── benchmark_retrieval.csv # 10-task supplementary retrieval set
 │   ├── results_log.json # Stored runs used for every result here
 │   ├── comparison.md   # Rule-written two-model sentences
 │   └── human_labels.csv # Decided and uncertain hand labels

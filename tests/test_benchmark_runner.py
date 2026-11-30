@@ -381,6 +381,22 @@ class TestBenchmarkRunner(unittest.TestCase):
             self.assertIsNone(failed["retrieval_score"])
             self.assertIsNone(failed["retrieval_floor"])
 
+    def test_default_dataset_resolves_to_150_rows_without_retrieval(self) -> None:
+        self.assertEqual(benchmark_runner.DEFAULT_CSV_PATH, Path("data/benchmark.csv"))
+
+        tasks = benchmark_runner.load_benchmark_tasks()
+        self.assertEqual(len(tasks), 150)
+        self.assertFalse(any(task["use_retrieval"] for task in tasks))
+
+        with benchmark_runner.DEFAULT_CSV_PATH.open(
+            "r", encoding="utf-8", newline=""
+        ) as handle:
+            rows = list(csv.DictReader(handle))
+        self.assertEqual(len(rows), 150)
+        self.assertNotIn(
+            "yes", {row["use_retrieval"].strip().lower() for row in rows}
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

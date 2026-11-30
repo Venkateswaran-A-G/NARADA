@@ -1,3 +1,10 @@
 LangGraph connects steps in an agent workflow.
 Qdrant stores vectors and finds similar information.
 Ollama runs language models on a local computer.
+Narada policy NP-101 sets the refund window at 14 days and requires manager approval.
+Narada policy NP-102 caps expense reports at 2500 rupees and requires a receipt.
+Narada policy NP-103 allows remote work on Fridays only with a signed access form.
+Narada policy NP-104 assigns dataset ownership to the data steward and review to the audit lead.
+Narada policy NP-105 records incident severity SEV-2 for a two-hour outage and requires a same-day note.
+Narada policy NP-106 permits a maximum of three tool rounds and logs every rule decision.
+Narada policy NP-107 archives test runs for 30 days and deletes scratch files immediately.

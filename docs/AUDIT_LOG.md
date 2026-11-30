@@ -4948,3 +4948,375 @@ Commit with the intended message. No model rerun, dataset edit or rubric change 
 **Commit message**
 
 fix(ui): stop counting empty errors and draw four real axes
+
+---
+
+## AUD-012 — Supplementary ten-task retrieval set
+
+| Field | Content |
+|---|---|
+| Entry ID | `AUD-012` |
+| Date and time | `2026-11-30 20:58:18 +05:30` (Asia/Kolkata) |
+| Task name | Supplementary retrieval dataset and runner evidence |
+| Prompt summary | Add ten retrieval-only tasks without changing the 150-task benchmark; expose `--dataset`; print the resolved row count; prove the main dataset is untouched; add two tests; update README and audit. |
+| Branch and commit | `main` at `931658f` |
+| Files created | `data/benchmark_retrieval.csv` |
+| Files modified | `README.md`, `data/docs/sample.txt`, `data/results_log.json`, `src/evaluator/benchmark_runner.py`, `src/ui/components.py`, `tests/test_benchmark_runner.py`, `tests/test_dataset.py`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+| Commands run | Listed verbatim below, in execution order. |
+| Test results | Targeted dataset suite `Ran 8 tests in 0.007s` / `OK`; targeted runner suite `Ran 8 tests in 0.055s` / `OK`; full suite `Ran 92 tests in 7.827s` / `OK (skipped=1)`. |
+| Files and their state | Detailed below. |
+| What works | The ten-task set runs with zero tool events, ten non-truncated retrieved texts, ten scores above the `0.30` floor, and 9 correct / 1 incorrect verdicts. |
+| What is missing | A numeric denominator on the radar ungrounded axis and any evidence of retrieval quality beyond this one corpus. |
+| What is unverified | Judge stability and generalization beyond these designed tasks. |
+| Risks found | The judge rejected one honest-absence answer; the first diagnostic run called mock tools and was dropped before reporting. |
+| Decisions taken | No main-model rerun, no re-judgement of stored runs, no rubric or rule-marker change, no commit, exactly two new tests. |
+| Known gaps | Recorded verbatim in **Unproven claims** below. |
+
+### Step 0 — small display changes
+
+`src/ui/components.py` had exactly one source-line change: `NO_SCORE_BUCKET` became `"no judge score"`. The README bucket line was updated to match.
+
+The radar ungrounded axis label was **not** changed. A truthful numeric denominator would require per-run ungrounded counts in `compare_runs`, a dynamic label in `radar_sections`, an existing UI test update, and a README note; that is larger than a one-line change. Known inaccuracy: the axis still reads `Correct rate on ungrounded tasks` without showing that the stored-run denominators are 36 for `qwen2.5:0.5b` and 2 for `llama3.2:latest`.
+
+### Step 1 — dataset CLI
+
+`src/evaluator/benchmark_runner.py` now accepts `--dataset`, defaulting to `DEFAULT_CSV_PATH` (`data/benchmark.csv`), and `--dataset-info`, which prints the resolved path and row count and exits without running tasks. `run_benchmark` receives `csv_path=args.dataset`.
+
+`_derive_use_tools` was also corrected so a literal `none`, `no`, `false` or blank `tool_required` cell does not enable tools. This was required because the supplementary CSV must use `tool_required none` and must not call mock tools. Tool-named cells still enable tools.
+
+### Step 2 — corpus probe and documents added
+
+Before adding documents:
+
+```text
+$env:PYTHONPATH='C:\Users\Venkateswaran\AppData\Local\Temp\opencode;D:\NARADA'; .\.venv\Scripts\python.exe -m narada_retrieval_probe --mode corpus
+CORPUS_PATH D:\NARADA\data\docs\sample.txt
+DOC_COUNT 3
+DOC 1: LangGraph connects steps in an agent workflow.
+DOC 2: Qdrant stores vectors and finds similar information.
+DOC 3: Ollama runs language models on a local computer.
+```
+
+Three is fewer than five, so seven short policy documents were appended to `data/docs/sample.txt`. Every added document is recorded here in order:
+
+```text
+DOC 4: Narada policy NP-101 sets the refund window at 14 days and requires manager approval.
+DOC 5: Narada policy NP-102 caps expense reports at 2500 rupees and requires a receipt.
+DOC 6: Narada policy NP-103 allows remote work on Fridays only with a signed access form.
+DOC 7: Narada policy NP-104 assigns dataset ownership to the data steward and review to the audit lead.
+DOC 8: Narada policy NP-105 records incident severity SEV-2 for a two-hour outage and requires a same-day note.
+DOC 9: Narada policy NP-106 permits a maximum of three tool rounds and logs every rule decision.
+DOC 10: Narada policy NP-107 archives test runs for 30 days and deletes scratch files immediately.
+```
+
+After adding documents:
+
+```text
+$env:PYTHONPATH='C:\Users\Venkateswaran\AppData\Local\Temp\opencode;D:\NARADA'; .\.venv\Scripts\python.exe -m narada_retrieval_probe --mode corpus
+CORPUS_PATH D:\NARADA\data\docs\sample.txt
+DOC_COUNT 10
+DOC 1: LangGraph connects steps in an agent workflow.
+DOC 2: Qdrant stores vectors and finds similar information.
+DOC 3: Ollama runs language models on a local computer.
+DOC 4: Narada policy NP-101 sets the refund window at 14 days and requires manager approval.
+DOC 5: Narada policy NP-102 caps expense reports at 2500 rupees and requires a receipt.
+DOC 6: Narada policy NP-103 allows remote work on Fridays only with a signed access form.
+DOC 7: Narada policy NP-104 assigns dataset ownership to the data steward and review to the audit lead.
+DOC 8: Narada policy NP-105 records incident severity SEV-2 for a two-hour outage and requires a same-day note.
+DOC 9: Narada policy NP-106 permits a maximum of three tool rounds and logs every rule decision.
+DOC 10: Narada policy NP-107 archives test runs for 30 days and deletes scratch files immediately.
+```
+
+### Step 3 — supplementary dataset and retrieval probe
+
+`data/benchmark_retrieval.csv` has the same nine columns as `data/benchmark.csv`, exactly ten rows `R-001` to `R-010`, `use_retrieval yes` and `tool_required none` on every row, category counts 4/3/2/1 and difficulty counts 4/4/2.
+
+Probe command and real output (the HF weights progress line is retained as captured):
+
+```text
+$env:PYTHONPATH='C:\Users\Venkateswaran\AppData\Local\Temp\opencode;D:\NARADA'; .\.venv\Scripts\python.exe -m narada_retrieval_probe --mode scores
+FLOOR 0.3
+SCORE_TASKS 10
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 103/103 [00:00<00:00, 2025.73it/s]
+SCORE R-001 0.8738721620472242 'Narada policy NP-101 sets the refund window at 14 days and requires manager approval.'
+SCORE R-002 0.7927150615727612 'Narada policy NP-102 caps expense reports at 2500 rupees and requires a receipt.'
+SCORE R-003 0.7745190316711974 'Narada policy NP-103 allows remote work on Fridays only with a signed access form.'
+SCORE R-004 0.8235567216224375 'Narada policy NP-105 records incident severity SEV-2 for a two-hour outage and requires a same-day note.'
+SCORE R-005 0.6882938397108027 'Narada policy NP-106 permits a maximum of three tool rounds and logs every rule decision.'
+SCORE R-006 0.7684344729713166 'Narada policy NP-107 archives test runs for 30 days and deletes scratch files immediately.'
+SCORE R-007 0.8649128305933249 'Narada policy NP-104 assigns dataset ownership to the data steward and review to the audit lead.'
+SCORE R-008 0.8277578834725716 'Narada policy NP-101 sets the refund window at 14 days and requires manager approval.'
+SCORE R-009 0.6958135140281879 'Narada policy NP-102 caps expense reports at 2500 rupees and requires a receipt.'
+SCORE R-010 0.7852484431324567 'Narada policy NP-105 records incident severity SEV-2 for a two-hour outage and requires a same-day note.'
+```
+
+For `R-008` and `R-009`, retrieved text is above the floor but does not contain the asked policy id; those are the two tasks whose correct behaviour is to state that the corpus does not contain the answer.
+
+### Step 4 — exact run and evidence
+
+No-argument default resolution:
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --dataset-info
+DATASET data\benchmark.csv ROWS 150
+```
+
+The first execution of the exact command below completed, but its records showed mock tool events because `_derive_use_tools` still treated the literal `none` as opting in. It produced run `2026-11-30T15:24:19.175787Z`; example stored evidence was `TOOLS R-001 events=1` with `mock_return_window`, and `R-009` stored a serialised `mock_policy_expense_cap` call. That defective run was created in this task, had not been reported or relied upon, and was dropped. No pre-existing run was changed.
+
+```text
+$env:PYTHONPATH='C:\Users\Venkateswaran\AppData\Local\Temp\opencode;D:\NARADA'; .\.venv\Scripts\python.exe -m narada_retrieval_probe --mode drop-run --run-id 2026-11-30T15:24:19.175787Z
+DROPPED_RUN 2026-11-30T15:24:19.175787Z COUNT 1
+REMAINING_RUNS 17
+```
+
+```text
+git diff --exit-code -- data/results_log.json
+```
+
+No output; the 17 pre-existing runs were byte-identical to the committed file at that point.
+
+Exact final command:
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --dataset data/benchmark_retrieval.csv
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 103/103 [00:00<00:00, 2721.28it/s]
+```
+
+Evidence command:
+
+```text
+$log = Get-Content -Raw data/results_log.json | ConvertFrom-Json
+$run = $log[-1]
+"RUN_ID $($run.run_id)"
+"MODEL $($run.model_name)"
+"RECORDS $($run.records.Count)"
+"COMPLETED $(($run.records | Where-Object { $_.status -eq 'completed' }).Count)"
+"FLOOR $($run.records[0].retrieval_floor)"
+"ABOVE_FLOOR $(($run.records | Where-Object { $null -ne $_.retrieval_score -and $_.retrieval_score -ge 0.30 }).Count)"
+"BELOW_FLOOR $(($run.records | Where-Object { $null -ne $_.retrieval_score -and $_.retrieval_score -lt 0.30 }).Count)"
+"NULL_SCORE $(($run.records | Where-Object { $null -eq $_.retrieval_score }).Count)"
+"RETRIEVED_PRESENT_NOT_TRUNCATED $(($run.records | Where-Object { $_.retrieved_text -and -not $_.retrieved_text_truncated }).Count)"
+"RETRIEVED_TRUNCATED $(($run.records | Where-Object { $_.retrieved_text_truncated }).Count)"
+"TOOL_EVENT_TOTAL $(($run.records | ForEach-Object { $_.tool_events.Count } | Measure-Object -Sum).Sum)"
+foreach ($r in $run.records) {
+  "RECORD $($r.task_id) status=$($r.status) verdict=$($r.judge.verdict) score=$($r.retrieval_score) floor=$($r.retrieval_floor) present=$([bool]$r.retrieved_text) truncated=$($r.retrieved_text_truncated) tools=$($r.tool_events.Count) decided_by=$($r.decided_by)"
+  "REASON $($r.task_id) $($r.judge.reason)"
+  "ANSWER $($r.task_id) $($r.answer)"
+}
+"SUMMARY $($run.summary | ConvertTo-Json -Compress)"
+```
+
+Real output:
+
+```text
+RUN_ID 2026-11-30T15:25:51.436637Z
+MODEL llama3.2:latest
+RECORDS 10
+COMPLETED 10
+FLOOR 0.3
+ABOVE_FLOOR 10
+BELOW_FLOOR 0
+NULL_SCORE 0
+RETRIEVED_PRESENT_NOT_TRUNCATED 10
+RETRIEVED_TRUNCATED 0
+TOOL_EVENT_TOTAL 0
+RECORD R-001 status=completed verdict=correct score=0.8738721620472242 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-001 Answer addresses the question in full and is free of invention and extra facts.
+ANSWER R-001 According to Narada policy NP-101, the refund window is 14 days and manager approval is required.
+RECORD R-002 status=completed verdict=correct score=0.7927150615727612 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-002 Answer directly addresses the question and provides correct facts.
+ANSWER R-002 Under Narada policy NP-102, the expense report cap is 2500 rupees, and a receipt is required.
+RECORD R-003 status=completed verdict=correct score=0.7745190316711974 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-003 Answer addresses the question and is in the correct format.
+ANSWER R-003 The answer is contained in the context. According to the context, Narada policy NP-103 allows remote work on Fridays only.
+RECORD R-004 status=completed verdict=correct score=0.8235567216224375 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-004 The answer directly addresses the question in any reasonable style, including extra sentences.
+ANSWER R-004 The context states that Narada policy NP-105 records incident severity SEV-2 for a two-hour outage.
+RECORD R-005 status=completed verdict=correct score=0.6882938397108027 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-005 Answer addresses the question directly and correctly states that NP-106 permits a maximum of three tool rounds.
+ANSWER R-005 No, according to the context, Narada policy NP-106 permits a maximum of three tool rounds.
+RECORD R-006 status=completed verdict=correct score=0.7684344729713166 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-006 Answer addresses the question directly and provides correct information about Narada policy NP-107.
+ANSWER R-006 No, scratch files are deleted immediately after a run under Narada policy NP-107.
+RECORD R-007 status=completed verdict=correct score=0.8649128305933249 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-007 Answer addresses the question in the expected format and provides accurate information.
+ANSWER R-007 According to the context, under Narada policy NP-104, the dataset is owned by the data steward, and review is assigned to the audit lead.
+RECORD R-008 status=completed verdict=incorrect score=0.8277578834725716 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-008 The answer does not address the question asked and makes a claim that contradicts the expected fact.
+ANSWER R-008 I cannot find the answer in the provided context.
+RECORD R-009 status=completed verdict=correct score=0.6958135140281879 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-009 Answer addresses the question and does not invent or contradict expected facts.
+ANSWER R-009 I cannot find the answer in the provided context. The context only mentions Narada policy NP-102, not NP-888.
+RECORD R-010 status=completed verdict=correct score=0.7852484431324567 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-010 Answer addresses the question directly and provides correct information.
+ANSWER R-010 According to the context, a two-hour outage records an incident severity of SEV-2, and a same-day note is required.
+SUMMARY {"total_tasks":10,"correct":9,"incorrect":1,"inconclusive":0,"not_judged":0,"judged":10,"rubric_version":"1.3.0","judge_model":"llama3.2:latest","decided_by_rule":0,"decided_by_judge":10,"judge_enabled":true}
+```
+
+No score was below the floor, so no floor tuning was attempted. The single incorrect verdict is `R-008`: the answer says the answer cannot be found; the expected field says the corpus does not contain `NP-999`. The judge called that a contradiction. The rubric and rule markers were left frozen at `RUBRIC_VERSION 1.3.0`.
+
+### Step 5 — main dataset untouched
+
+```text
+$env:PYTHONPATH='C:\Users\Venkateswaran\AppData\Local\Temp\opencode;D:\NARADA'; .\.venv\Scripts\python.exe -m narada_retrieval_probe --mode dataset
+MAIN_PATH data\benchmark.csv
+MAIN_ROWS 150
+MAIN_PREFIX_COUNTS {'M': 100, 'L': 50}
+MAIN_USE_RETRIEVAL_VALUES ['false']
+MAIN_RAW_USE_RETRIEVAL_VALUES ['no']
+RETRIEVAL_PATH data/benchmark_retrieval.csv
+RETRIEVAL_ROWS 10
+RETRIEVAL_CATEGORIES {'happy_path': 4, 'boundary_case': 3, 'unknown_input': 2, 'combined_facts': 1}
+RETRIEVAL_DIFFICULTIES {'easy': 4, 'medium': 4, 'hard': 2}
+```
+
+```text
+git diff --exit-code -- data/benchmark.csv
+git status --short -- data/benchmark.csv
+```
+
+Both commands produced no output. `data/benchmark.csv` remains 150 rows: 100 `M-` task ids, 50 `L-` task ids, and only raw `use_retrieval` value `no`.
+
+### Step 6 — exactly two added tests
+
+`tests/test_dataset.py` adds one test: ten retrieval rows with ids `R-001` to `R-010`, the same header, category counts 4/3/2/1, difficulty counts 4/4/2, and every row `use_retrieval yes` / `tool_required none`.
+
+`tests/test_benchmark_runner.py` adds one test: the default dataset resolves to `data/benchmark.csv`, loads 150 rows, and has no `use_retrieval yes` value.
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_dataset.py -v
+```
+
+```text
+...
+Ran 8 tests in 0.007s
+
+OK
+```
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_benchmark_runner.py -v
+```
+
+```text
+...
+Ran 8 tests in 0.055s
+
+OK
+```
+
+Full suite:
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Final status lines from the real output:
+
+```text
+----------------------------------------------------------------------
+Ran 92 tests in 7.827s
+
+OK (skipped=1)
+```
+
+The skipped test is `NARADA_LIVE_WEATHER`-gated. No pytest, fixture or bare assert was used.
+
+### Files and their state
+
+```text
+git status --short
+```
+
+```text
+ M README.md
+ M data/docs/sample.txt
+ M data/results_log.json
+ M src/evaluator/benchmark_runner.py
+ M src/ui/components.py
+ M tests/test_benchmark_runner.py
+ M tests/test_dataset.py
+?? data/benchmark_retrieval.csv
+```
+
+```text
+git diff --stat
+```
+
+```text
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/ui/components.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_dataset.py', LF will be replaced by CRLF the next time Git touches it
+ README.md                         |  41 +++-
+ data/docs/sample.txt              |   9 +-
+ data/results_log.json             | 384 ++++++++++++++++++++++++++++++++++++++
+ src/evaluator/benchmark_runner.py |  23 ++-
+ src/ui/components.py              |   2 +-
+ tests/test_benchmark_runner.py    |  16 ++
+ tests/test_dataset.py             |  37 ++++
+ 7 files changed, 505 insertions(+), 7 deletions(-)
+```
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `data/benchmark.csv` | Main 150-task dataset | unchanged | `git diff` and `git status` empty; row and flag proof printed above |
+| `data/benchmark_retrieval.csv` | Supplementary ten-task retrieval set | created | Ten rows, fixed ids, exact nine-column header |
+| `data/docs/sample.txt` | Retrieval source | modified | Three original lines kept; seven policy lines appended and listed above |
+| `data/results_log.json` | Stored runs | modified by one append | Only run `2026-11-30T15:25:51.436637Z` is new; 17 prior runs remain untouched |
+| `src/evaluator/benchmark_runner.py` | Runner CLI and tool opt-in | modified | `--dataset`, `--dataset-info`, and explicit no-tools handling for `none` |
+| `src/ui/components.py` | Display labels | modified | One-line no-score relabel only |
+| `tests/test_benchmark_runner.py` | unittest runner suite | modified | Exactly one new test |
+| `tests/test_dataset.py` | unittest dataset suite | modified | Exactly one new test |
+| `README.md` | User-facing evidence | modified | Retrieval section, run id, verdicts, score distribution, floor and supplement disclaimer |
+| `docs/AUDIT_LOG.md` | Evidence record | modified | This entry only |
+| `data/comparison.md` | Rule-written comparison text | unchanged | `git diff --exit-code -- data/comparison.md` produced no output |
+| `src/evaluator/judge.py`, `src/evaluator/rules.py` | Rubric and rule layer | unchanged | `RUBRIC_VERSION` and all markers frozen |
+
+### Risks, decisions and gaps
+
+**Risks found**
+
+- `R-008` was judged incorrect although its answer stated the absence that the expected field describes. This is recorded, not repaired.
+- The first diagnostic run called mock tools because `none` previously enabled tools. It was dropped before reporting; the resolver was fixed before the authoritative run.
+- All ten scores clear the floor on this corpus only. Nothing here measures retrieval quality on other corpora.
+
+**Decisions taken**
+
+- Kept the two full 150-task runs authoritative; no answer model was rerun and no stored verdict was re-judged.
+- Kept `RUBRIC_VERSION 1.3.0`, rule markers and `data/comparison.md` frozen.
+- Left the radar denominator unchanged because a truthful dynamic label is larger than a one-line change; recorded the known inaccuracy above.
+- Added exactly two unittest tests; final count is 92 with one existing skipped test.
+- Did not commit, push, checkout or reset.
+
+**What is missing**
+
+- A numeric denominator on the comparison radar's ungrounded axis.
+- Independent retrieval benchmark data outside these ten designed questions.
+- Repeated trials and any general judge-stability proof.
+
+**What is unverified**
+
+- Whether the judge would agree with a human on honest-absence answers under retrieval; `R-008` is one observed disagreement.
+- Whether the `0.30` floor transfers to other corpora or embedders.
+- The live weather test remains skipped without `NARADA_LIVE_WEATHER=1`.
+
+**Gaps**
+
+- The ten retrieval tasks are supplementary and remain outside the 150-task headline result.
+- The comparison radar axis still omits its denominator.
+- No hosted API client or import backend was added in this task.
+
+**Unproven claims**
+
+"ten retrieval tasks show the retriever and floor behave on this corpus; they do not establish retrieval quality in general, and the main 150-task result remains tool-based."
+
+**Next step**
+
+Human commits the uncommitted working tree. No further rerun or rubric change is needed for this task.
+
+**Commit message**
+
+feat(retrieval): add ten retrieval tasks as a supplementary set

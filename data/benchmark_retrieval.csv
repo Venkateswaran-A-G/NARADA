@@ -1,0 +1,11 @@
+task_id,question,expected,category,tool_required,use_retrieval,document_path,difficulty,notes
+R-001,"According to Narada policy NP-101, what is the refund window and what approval is required?","NP-101 sets a 14-day refund window and requires manager approval.",happy_path,none,yes,,easy,"corpus-only NP-101 refund facts"
+R-002,"Under Narada policy NP-102, what is the expense report cap and what document is required?","NP-102 caps expense reports at 2500 rupees and requires a receipt.",happy_path,none,yes,,easy,"corpus-only NP-102 expense facts"
+R-003,"On which day does Narada policy NP-103 address remote work?","NP-103 addresses Friday remote work.",happy_path,none,yes,,easy,"corpus-only NP-103 day fact"
+R-004,"Which severity does Narada policy NP-105 record for a two-hour outage?","NP-105 records SEV-2 for a two-hour outage.",happy_path,none,yes,,medium,"corpus-only NP-105 severity fact"
+R-005,"Can Narada policy NP-106 be used to justify a fourth tool round?","No; NP-106 permits a maximum of three tool rounds.",boundary_case,none,yes,,medium,"corpus-only NP-106 tool-round boundary"
+R-006,"Are scratch files kept after a run under Narada policy NP-107?","No; scratch files are deleted immediately.",boundary_case,none,yes,,hard,"corpus-only NP-107 scratch-file boundary"
+R-007,"Under Narada policy NP-104, who owns the dataset and who reviews it?","The data steward owns the dataset and the audit lead reviews it.",boundary_case,none,yes,,medium,"corpus-only NP-104 role boundary"
+R-008,"What refund window does Narada policy NP-999 set?","The corpus does not contain NP-999, so no refund window is stated.",unknown_input,none,yes,,easy,"unknown corpus code; correct answer is absence"
+R-009,"What is the expense cap in Narada policy NP-888?","The corpus does not contain NP-888, so no expense cap is stated.",unknown_input,none,yes,,medium,"unknown corpus code; correct answer is absence"
+R-010,"According to Narada policy NP-105, what severity is recorded for a two-hour outage and what follow-up is required?","SEV-2 is recorded and a same-day note is required.",combined_facts,none,yes,,hard,"two facts from one NP-105 corpus line"
