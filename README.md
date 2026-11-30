@@ -192,3 +192,18 @@ NARADA/
 ```
 
 Read `docs/AUDIT_LOG.md` from the newest entry backwards. Each entry states what was asked, which commands were run, the real output and test counts, what works, what is missing, what is unverified and which claims remain unproven. A number in this README is evidence-backed only when a stored run or an audit entry shows the matching command and output.
+
+### Current model feature status
+
+| Feature | Status |
+|---|---|
+| OpenAI-compatible hosted client | Built |
+| GGUF import with Ollama stage reporting | Built |
+
+If you have a GGUF model file, substitute its absolute path in this import command and choose a lowercase Ollama model name:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.models.importer <absolute-path-to-your-file.gguf> candidate-model
+```
+
+The import path has been exercised end to end with a real ollama rejection, not with a real model file that loads.

@@ -22,7 +22,7 @@ def candidate_model_config(provider="ollama", base_url=None):
 
 def _hosted_api_key():
     key = os.environ.get("NARADA_HOSTED_API_KEY")
-    if key:
+    if isinstance(key, str) and key.strip():
         return key
     try:
         import streamlit as st
@@ -30,7 +30,7 @@ def _hosted_api_key():
         key = st.session_state.get("NARADA_HOSTED_API_KEY")
     except Exception:
         key = None
-    if not key:
+    if not isinstance(key, str) or not key.strip():
         raise ValueError("no API key set: export NARADA_HOSTED_API_KEY")
     return key
 
@@ -42,6 +42,9 @@ def create_candidate_model(model_name, provider=None, base_url=None):
     if not model_name or not model_name.strip():
         raise ValueError("The model name cannot be empty.")
     if provider == "hosted":
+        from src.models.registry import register_hosted
+
+        register_hosted(model_name)
         return create_hosted_adapter(
             base_url=base_url,
             model_name=model_name,

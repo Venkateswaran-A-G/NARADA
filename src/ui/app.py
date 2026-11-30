@@ -276,10 +276,21 @@ def _render_ask_tab() -> None:
 
 def _render_model_lab_tab() -> None:
     st.header("Model lab", icon=":material/tune:")
-    states = components.model_lab_control_states()
+    import os
+    import tempfile
+    from pathlib import Path
+
+    from src.models.hosted import HostedClient
+    from src.models.importer import import_model
+    from src.models.registry import list_installed_models, register_hosted
 
     def refresh_models() -> None:
-        st.session_state["installed_models_result"] = _list_registered_models()
+        try:
+            st.session_state["installed_models_result"] = {
+                "models": list_installed_models()
+            }
+        except Exception as exc:
+            st.session_state["installed_models_result"] = {"error": str(exc)}
 
     if "installed_models_result" not in st.session_state:
         refresh_models()
@@ -287,12 +298,7 @@ def _render_model_lab_tab() -> None:
     model_col, hosted_col = st.columns(2)
     with model_col:
         st.subheader("Installed models")
-        st.button(
-            "Refresh models",
-            on_click=refresh_models,
-            disabled=states["Refresh models"],
-            key="refresh_models",
-        )
+        st.button("Refresh models", on_click=refresh_models, key="refresh_models")
         result = st.session_state.get("installed_models_result") or {}
         rows = result.get("models") if isinstance(result, Mapping) else []
         if rows:
@@ -304,74 +310,98 @@ def _render_model_lab_tab() -> None:
         elif isinstance(result, Mapping) and result.get("error"):
             st.error(str(result["error"]))
         else:
-            st.caption("No Ollama models were listed.")
+            st.info("No Ollama models are installed.")
 
     with hosted_col:
         st.subheader("Hosted connection")
-        st.caption(components.HOSTED_NOT_IMPLEMENTED_CAPTION)
-        st.text_input(
-            "Provider",
-            value="OpenAI-compatible",
-            disabled=states["Provider"],
-            key="hosted_provider",
-        )
+        st.caption("OpenAI-compatible hosted chat; tool calling is unsupported.")
+        st.text("Provider: OpenAI-compatible hosted")
         st.text_input(
             "Base URL",
             value="",
             placeholder="https://api.example.com/v1",
-            disabled=states["Base URL"],
             key="hosted_base_url",
         )
-        st.text_input(
-            "Model name",
-            value="",
-            disabled=states["Model name"],
-            key="hosted_model_name",
-        )
+        st.text_input("Model name", value="", key="hosted_model_name")
+        if "NARADA_HOSTED_API_KEY" not in st.session_state:
+            st.session_state["NARADA_HOSTED_API_KEY"] = os.environ.get(
+                "NARADA_HOSTED_API_KEY", ""
+            )
         st.text_input(
             "API key",
-            value="",
             type="password",
-            disabled=states["API key"],
-            key="hosted_api_key",
+            key="NARADA_HOSTED_API_KEY",
         )
-        st.button(
-            "Test connection",
-            disabled=states["Test connection"],
-            key="test_hosted_connection",
-        )
+        if st.button("Test connection", key="test_hosted_connection"):
+            api_key = st.session_state.get("NARADA_HOSTED_API_KEY", "")
+            if not api_key:
+                st.error("no API key set: export NARADA_HOSTED_API_KEY")
+            else:
+                try:
+                    hosted_client = HostedClient(
+                        base_url=st.session_state.get("hosted_base_url", ""),
+                        model_name=st.session_state.get("hosted_model_name", ""),
+                        api_key=api_key,
+                    )
+                    connection_text = hosted_client.chat(
+                        "Reply with a short connection confirmation."
+                    )
+                    register_hosted(st.session_state["hosted_model_name"])
+                    st.success(connection_text)
+                except Exception as exc:
+                    st.error(str(exc))
 
-    st.subheader("Model file upload")
-    st.caption(components.UPLOAD_NOT_IMPLEMENTED_CAPTION)
-    st.file_uploader(
-        "Choose a model file",
-        type=None,
-        disabled=states["Choose a model file"],
+    st.subheader("GGUF model import")
+    uploaded_file = st.file_uploader(
+        "Choose a GGUF model file",
+        type=["gguf"],
         key="model_file_upload",
     )
-    st.text_input(
+    import_name = st.text_input(
         "Ollama model name",
         value="",
-        placeholder="candidate:latest",
-        disabled=states["Ollama model name"],
+        placeholder="candidate-latest",
         key="import_model_name",
     )
-    st.button(
+    if st.button(
         "Import model",
-        disabled=states["Import model"],
+        disabled=uploaded_file is None,
+        help="Choose a GGUF file before importing." if uploaded_file is None else None,
         key="import_model_button",
-    )
-    st.dataframe(
-        components.registered_file_rows(),
-        hide_index=True,
-        width="stretch",
-        alt="Three file rows whose Registered state is notimplemented",
-    )
-    state_text = "; ".join(
-        f"{name}={'disabled' if disabled else 'enabled'}"
-        for name, disabled in states.items()
-    )
-    st.caption(f"Model-lab input states: {state_text}")
+    ):
+        if uploaded_file is not None:
+            suffix = Path(uploaded_file.name).suffix or ".gguf"
+            temporary_path: str | None = None
+            try:
+                with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
+                    handle.write(uploaded_file.getvalue())
+                    temporary_path = handle.name
+                stages = import_model(temporary_path, import_name)
+                st.subheader("Import stages")
+                for stage in stages:
+                    stage_name = stage["stage"]
+                    status = stage["status"]
+                    label = f"{stage_name}: {status}"
+                    if status == "passed":
+                        st.success(label)
+                    elif status == "failed":
+                        st.error(label)
+                    else:
+                        st.warning(label)
+                    detail = stage.get("detail")
+                    if isinstance(detail, (dict, list)):
+                        st.json(detail)
+                    elif detail:
+                        st.write(detail)
+                    if stage.get("stdout"):
+                        st.text("stdout")
+                        st.code(stage["stdout"])
+                    if stage.get("stderr"):
+                        st.text("stderr")
+                        st.code(stage["stderr"])
+            finally:
+                if temporary_path and os.path.exists(temporary_path):
+                    os.unlink(temporary_path)
 
 
 def _default_comparison_indices(runs: list[dict[str, Any]]) -> tuple[int, int]:

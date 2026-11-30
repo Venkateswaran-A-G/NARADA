@@ -5907,3 +5907,86 @@ OK (skipped=1)
 ### Unproven claims
 
 "the hosted client is proven against a local mock and a local fake server; it has not been exercised against a commercial provider, whose exact error bodies may differ. Tool calling is unsupported on this path by design."
+
+## AUD-013A — GGUF import stages, registry, and Model lab
+
+| Field | Content |
+|---|---|
+| Entry ID | `AUD-013A` |
+| Date | `2026-11-30` |
+| Files added | `src/models/importer.py`, `src/models/registry.py`, `tests/test_importer.py` |
+| Files modified | `src/ui/app.py` (Model lab section only), `README.md`, `docs/AUDIT_LOG.md` |
+| Frozen by request | Dataset files, rubric, rule markers, agent nodes, and all existing run records. No benchmark runner invocation was made. |
+| Tests | Importer/registry `Ran 12 tests in 0.104s` / `OK`; full suite `Ran 109 tests in 8.487s` / `OK (skipped=1)`. No network was used by the new tests; subprocess calls were patched. |
+| Commit | Not committed or pushed. Intended message: `feat(models): import gguf models with real stage reporting` |
+
+### Import stages and success rule
+
+`inspect_gguf(path)` performs no subprocess or network access and reads no more than the 24-byte header. It returns file existence, absolute path, size, magic, version, tensor count, metadata key/value count, validity, and a specific error on invalid files. It rejects empty, under-four-byte, wrong-magic, truncated-header, and unsupported-version files distinctly.
+
+`import_model` returns exactly four stage records with `stage`, `status`, and `detail`. Prepare reports the Modelfile path and content. Create uses `ollama create <name> -f <modelfile>` with captured text output, `shell=False`, and a 600-second timeout; its return code and last 400 characters of stdout/stderr are retained. A failure skips later stages with its reason. Verify runs `ollama list`; only a verified name makes the import successful. The registry refreshes `ollama list` for inventory calls and resolves installed, session-imported, hosted, or unknown sources.
+
+### Honest rejection demonstration
+
+The temporary 24-byte file contained the `GGUF` magic, version 3, tensor count 1, metadata count 0, and no tensor section. Command:
+
+```text
+.\\.venv\\Scripts\\python.exe -m src.models.importer C:\\Users\\Venkateswaran\\AppData\\Local\\Temp\\narada-truncated-tensor-final.gguf demo-truncated-final
+```
+
+Real output, condensed to stage evidence (the create stderr is verbatim):
+
+```text
+DEMO_FILE_SIZE 24
+validate: passed — exists=true, size_bytes=24, magic=GGUF, version=3, tensor_count=1, metadata_key_value_count=0, name_valid=true, name_exists=false
+prepare: passed — path=C:\Users\Venkateswaran\AppData\Local\Temp\narada-gguf-import\demo-truncated-final.Modelfile
+contents=FROM "C:\Users\Venkateswaran\AppData\Local\Temp\narada-truncated-tensor-final.gguf"
+create: failed — returncode=1, stdout=""
+stderr="\u001b[?2026h\u001b[?25l\u001b[1Ggathering model components \u001b[K\nparsing GGUF \u001b[K\u001b[?25h\u001b[?2026l\nError: error reading GGUF item 0: EOF\n"
+verify: skipped — ollama create exited with return code 1
+```
+
+An initial zero-tensor header was accepted by Ollama as a tiny model and verification correctly rejected the untagged name because Ollama listed it with `:latest`. That demo-created model was removed with `ollama rm demo-invalid:latest` (`deleted 'demo-invalid:latest'`). The final demonstration used an incomplete declared tensor and Ollama rejected it during create; no model was registered.
+
+### Model lab and README
+
+The hosted panel now stores the API key in Streamlit session state only and tests connections through `HostedClient`, displaying its actual returned text or mapped error. GGUF upload is enabled; Import is disabled without a selected file and explains why. Import output displays all four statuses, details, and captured stdout/stderr. Installed models show live name, size, and modified values; an empty inventory displays `No Ollama models are installed.` The README feature-status table marks the hosted client and GGUF import built, supplies a user-path import instruction, and retains the limitation that no real model file has been shown to load.
+
+### Tests
+
+Command:
+
+```text
+.\\.venv\\Scripts\\python.exe -m unittest tests.test_importer -v
+```
+
+Final status:
+
+```text
+Ran 12 tests in 0.104s
+OK
+```
+
+The tests cover a valid byte-built header; wrong magic; truncated header; unsupported version; distinct empty/short-file errors; create failure and skipped verify with captured output; create success but absent name at verify; missing executable at create; duplicate-name validation; Modelfile evidence; fresh registry listings; and unknown-name resolution. Existing registry compatibility tests passed as well:
+
+```text
+Ran 2 tests in 0.000s
+OK
+```
+
+Full suite command:
+
+```text
+.\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v
+```
+
+Final status:
+
+```text
+Ran 109 tests in 8.487s
+OK (skipped=1)
+```
+
+### Unproven claim
+
+"the import pipeline correctly reports a rejection and correctly depends on ollama list for success; a successful import of a real GGUF has not been demonstrated on this machine."

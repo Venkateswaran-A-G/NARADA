@@ -1,179 +1,174 @@
-import subprocess
+import struct
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from src.models import importer
+from src.models import importer, registry
 
 
-def _completed(stdout: str = "") -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout, stderr="")
+def _valid_header(version=3, tensors=2, metadata=1):
+    return (
+        b"GGUF"
+        + struct.pack("<i", version)
+        + struct.pack("<q", tensors)
+        + struct.pack("<q", metadata)
+    )
 
 
-class TestImporter(unittest.TestCase):
-    def test_valid_gguf_is_created_and_verified(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            models_dir = Path(tmp_dir) / "models"
-            calls: list[list[str]] = []
+class TestGgufInspector(unittest.TestCase):
+    def test_real_header_bytes_are_accepted_without_subprocess(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model_path = Path(directory) / "valid.gguf"
+            header = bytearray()
+            header.extend(b"GGUF")
+            header.extend((3).to_bytes(4, "little", signed=True))
+            header.extend((7).to_bytes(8, "little", signed=True))
+            header.extend((4).to_bytes(8, "little", signed=True))
+            model_path.write_bytes(header)
+            with patch("src.models.importer.subprocess.run", side_effect=AssertionError("subprocess called")):
+                result = importer.inspect_gguf(model_path)
+        self.assertTrue(result["exists"])
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["absolute_path"], str(model_path.resolve()))
+        self.assertEqual(result["size_bytes"], 24)
+        self.assertEqual(result["magic"], "GGUF")
+        self.assertEqual(result["version"], 3)
+        self.assertEqual(result["tensor_count"], 7)
+        self.assertEqual(result["metadata_key_value_count"], 4)
 
-            def fake_run(args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
-                calls.append(list(args))
-                self.assertEqual(kwargs["timeout"], 300 if args[1] == "create" else 10)
-                self.assertTrue(kwargs["check"])
-                if args[1] == "create":
-                    return _completed()
-                return _completed(
-                    "NAME ID SIZE MODIFIED\n"
-                    "imported:test abc 1.2 MB 3 weeks ago\n"
-                )
+    def test_wrong_magic_is_rejected_with_its_own_message(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model_path = Path(directory) / "wrong.gguf"
+            model_path.write_bytes(b"NOPE" + _valid_header()[4:])
+            result = importer.inspect_gguf(model_path)
+        self.assertFalse(result["valid"])
+        self.assertIn("wrong GGUF magic", result["error"])
 
-            with patch.object(importer, "MODELS_DIR", models_dir), patch.object(
-                importer.subprocess, "run", side_effect=fake_run
-            ):
-                stages = importer.import_model(
-                    b"GGUF-fake-model-bytes",
-                    "candidate.gguf",
-                    "imported:test",
-                )
+    def test_truncated_header_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model_path = Path(directory) / "truncated.gguf"
+            model_path.write_bytes(b"GGUF" + struct.pack("<i", 3))
+            result = importer.inspect_gguf(model_path)
+        self.assertFalse(result["valid"])
+        self.assertIn("truncated GGUF header", result["error"])
 
-            self.assertEqual(
-                [stage["status"] for stage in stages],
-                ["ok", "ok", "ok", "ok"],
-            )
-            self.assertEqual(
-                [stage["name"] for stage in stages],
-                ["Received", "Format checked", "Validated", "Registered"],
-            )
-            self.assertEqual(
-                stages[2]["message"],
-                "GGUF magic bytes verified.",
-            )
-            self.assertEqual(
-                stages[3]["message"],
-                "Ollama created and listed imported:test.",
-            )
-            self.assertEqual(calls[0][:3], ["ollama", "create", "imported:test"])
-            self.assertEqual(calls[1], ["ollama", "list"])
+    def test_unsupported_version_reports_the_version_found(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model_path = Path(directory) / "version.gguf"
+            model_path.write_bytes(b"GGUF" + struct.pack("<i", 4) + b"\x00" * 16)
+            result = importer.inspect_gguf(model_path)
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["version"], 4)
+        self.assertIn("unsupported GGUF version 4", result["error"])
 
-            files = sorted(models_dir.iterdir(), key=lambda path: path.name)
-            self.assertEqual(len(files), 2)
-            modelfiles = [path for path in files if path.name.startswith("Modelfile_")]
-            self.assertEqual(len(modelfiles), 1)
-            self.assertTrue(modelfiles[0].read_text(encoding="utf-8").startswith("FROM "))
+    def test_empty_and_under_four_byte_files_have_distinct_errors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            empty_path = Path(directory) / "empty.gguf"
+            short_path = Path(directory) / "short.gguf"
+            empty_path.write_bytes(b"")
+            short_path.write_bytes(b"GGU")
+            empty = importer.inspect_gguf(empty_path)
+            short = importer.inspect_gguf(short_path)
+        self.assertEqual(empty["error"], "GGUF file is empty")
+        self.assertIn("under 4 bytes", short["error"])
 
-    def test_unsupported_extension_fails_before_writing_files(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            models_dir = Path(tmp_dir) / "models"
-            with patch.object(importer, "MODELS_DIR", models_dir):
-                stages = importer.import_model(b"GGUF", "candidate.bin", "imported:test")
 
-            self.assertEqual(
-                [stage["status"] for stage in stages],
-                ["ok", "failed", "failed", "failed"],
-            )
-            self.assertEqual(
-                stages[1]["message"],
-                "Unsupported format '.bin'; only .gguf and .safetensors are accepted.",
-            )
-            self.assertFalse(models_dir.exists())
+class TestImportStages(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.model_path = Path(self.directory.name) / "model.gguf"
+        self.model_path.write_bytes(_valid_header())
 
-    def test_bad_gguf_magic_fails_before_writing_files(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            models_dir = Path(tmp_dir) / "models"
-            with patch.object(importer, "MODELS_DIR", models_dir):
-                stages = importer.import_model(b"NOTGGUF", "candidate.gguf", "imported:test")
+    def tearDown(self):
+        self.directory.cleanup()
 
-            self.assertEqual(
-                [stage["status"] for stage in stages],
-                ["ok", "ok", "failed", "failed"],
-            )
-            self.assertEqual(
-                stages[2]["message"],
-                "GGUF magic bytes are missing; the file is not a valid GGUF file.",
-            )
-            self.assertFalse(models_dir.exists())
+    def test_nonzero_create_fails_stage_three_and_skips_verify_with_real_output(self):
+        create_result = SimpleNamespace(returncode=2, stdout="create output", stderr="decoder rejected GGUF")
+        with patch("src.models.importer.shutil.which", return_value=None), patch(
+            "src.models.importer.subprocess.run", return_value=create_result
+        ) as run:
+            stages = importer.import_model(self.model_path, "demo-model")
+        self.assertEqual([stage["status"] for stage in stages], ["passed", "passed", "failed", "skipped"])
+        self.assertEqual(stages[2]["stage"], "create")
+        self.assertEqual(stages[2]["returncode"], 2)
+        self.assertEqual(stages[2]["stdout"], "create output")
+        self.assertEqual(stages[2]["stderr"], "decoder rejected GGUF")
+        self.assertEqual(stages[3]["stage"], "verify")
+        self.assertEqual(run.call_args.args[0][:4], ["ollama", "create", "demo-model", "-f"])
+        self.assertEqual(run.call_args.kwargs["timeout"], 600)
 
-    def test_safetensors_is_explicitly_not_supported(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            models_dir = Path(tmp_dir) / "models"
-            with patch.object(importer, "MODELS_DIR", models_dir):
-                stages = importer.import_model(
-                    b"safetensors bytes",
-                    "candidate.safetensors",
-                    "imported:test",
-                )
+    def test_create_success_without_name_in_list_fails_verify(self):
+        create_result = SimpleNamespace(returncode=0, stdout="model created", stderr="")
+        list_result = SimpleNamespace(returncode=0, stdout="NAME ID SIZE MODIFIED\nother:latest id 1 GB 1 hour ago\n", stderr="")
+        with patch("src.models.importer.shutil.which", return_value=None), patch(
+            "src.models.importer.subprocess.run", side_effect=[create_result, list_result]
+        ):
+            stages = importer.import_model(self.model_path, "demo-model")
+        self.assertEqual([stage["status"] for stage in stages], ["passed", "passed", "passed", "failed"])
+        self.assertIn("not present in ollama list", stages[3]["detail"])
+        self.assertEqual(stages[3]["stdout"], list_result.stdout[-400:])
 
-            self.assertEqual(
-                [stage["status"] for stage in stages],
-                ["ok", "ok", "not_supported", "not_supported"],
-            )
-            self.assertEqual(
-                stages[2]["message"],
-                "Safetensors files require conversion to GGUF; "
-                "conversion is not supported in this version.",
-            )
-            self.assertFalse(models_dir.exists())
+    def test_missing_executable_is_a_failed_create_not_a_skipped_create(self):
+        with patch("src.models.importer.shutil.which", return_value=None), patch(
+            "src.models.importer.subprocess.run", side_effect=FileNotFoundError("ollama executable missing")
+        ):
+            stages = importer.import_model(self.model_path, "demo-model")
+        self.assertEqual(stages[2]["status"], "failed")
+        self.assertEqual(stages[2]["stderr"], "ollama executable missing")
+        self.assertEqual(stages[3]["status"], "skipped")
 
-    def test_create_failure_removes_all_staged_files(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            models_dir = Path(tmp_dir) / "models"
-            failure = subprocess.CalledProcessError(
-                1,
-                ["ollama", "create"],
-                output="create failed",
-                stderr="create failed",
-            )
+    def test_validate_rejects_duplicate_name_and_skips_later_stages(self):
+        list_result = SimpleNamespace(
+            returncode=0,
+            stdout="NAME ID SIZE MODIFIED\ndemo-model id 1 GB 1 hour ago\n",
+            stderr="",
+        )
+        with patch("src.models.importer.shutil.which", return_value="ollama.exe"), patch(
+            "src.models.importer.subprocess.run", return_value=list_result
+        ):
+            stages = importer.import_model(self.model_path, "demo-model")
+        self.assertEqual([stage["status"] for stage in stages], ["failed", "skipped", "skipped", "skipped"])
+        self.assertIn("already exists", stages[0]["detail"]["error"])
 
-            def fake_run(args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
-                raise failure
+    def test_prepare_reports_modelfile_path_and_contents(self):
+        create_result = SimpleNamespace(returncode=1, stdout="", stderr="stop after prepare")
+        with patch("src.models.importer.shutil.which", return_value=None), patch(
+            "src.models.importer.subprocess.run", return_value=create_result
+        ):
+            stages = importer.import_model(self.model_path, "prepared-model")
+        prepare = stages[1]["detail"]
+        self.assertTrue(Path(prepare["path"]).is_absolute())
+        self.assertIn(str(self.model_path.resolve()), prepare["contents"])
+        self.assertEqual(Path(prepare["path"]).read_text(encoding="utf-8"), prepare["contents"])
 
-            with patch.object(importer, "MODELS_DIR", models_dir), patch.object(
-                importer.subprocess, "run", side_effect=fake_run
-            ):
-                stages = importer.import_model(
-                    b"GGUF-fake-model-bytes",
-                    "candidate.gguf",
-                    "imported:test",
-                )
 
-            self.assertEqual(stages[3]["status"], "failed")
-            self.assertEqual(
-                stages[3]["message"],
-                "Ollama create failed (CalledProcessError).",
-            )
-            if models_dir.exists():
-                self.assertEqual(list(models_dir.iterdir()), [])
-            else:
-                self.assertFalse(models_dir.exists())
+class TestModelRegistry(unittest.TestCase):
+    def test_registry_lists_current_ollama_models_without_stale_cache(self):
+        first = SimpleNamespace(
+            returncode=0,
+            stdout="NAME ID SIZE MODIFIED\na:latest id-a 2 GB 3 days ago\n",
+            stderr="",
+        )
+        second = SimpleNamespace(
+            returncode=0,
+            stdout="NAME ID SIZE MODIFIED\nb:latest id-b 5 GB 1 hour ago\n",
+            stderr="",
+        )
+        with patch("src.models.registry.subprocess.run", side_effect=[first, second]) as run:
+            first_models = registry.list_installed_models()
+            second_models = registry.list_installed_models()
+        self.assertEqual(first_models, [{"name": "a:latest", "size": "2 GB", "modified": "3 days ago"}])
+        self.assertEqual(second_models, [{"name": "b:latest", "size": "5 GB", "modified": "1 hour ago"}])
+        self.assertEqual(run.call_count, 2)
 
-    def test_missing_name_after_create_fails_verification_and_cleans_up(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            models_dir = Path(tmp_dir) / "models"
-
-            def fake_run(args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
-                if args[1] == "create":
-                    return _completed()
-                return _completed("NAME ID SIZE MODIFIED\nother:model abc 1.2 MB now\n")
-
-            with patch.object(importer, "MODELS_DIR", models_dir), patch.object(
-                importer.subprocess, "run", side_effect=fake_run
-            ):
-                stages = importer.import_model(
-                    b"GGUF-fake-model-bytes",
-                    "candidate.gguf",
-                    "imported:test",
-                )
-
-            self.assertEqual(stages[3]["status"], "failed")
-            self.assertEqual(
-                stages[3]["message"],
-                "Ollama list did not show 'imported:test' after create.",
-            )
-            if models_dir.exists():
-                self.assertEqual(list(models_dir.iterdir()), [])
-            else:
-                self.assertFalse(models_dir.exists())
+    def test_registry_reports_unknown_name_as_unknown(self):
+        with patch("src.models.registry.list_installed_models", return_value=[]):
+            result = registry.resolve("not-installed")
+        self.assertEqual(result["status"], "unknown")
+        self.assertEqual(result["source"], "unknown")
+        self.assertFalse(result["installed"])
 
 
 if __name__ == "__main__":
