@@ -123,6 +123,17 @@ def _extract_retrieved_text(
     return text, False
 
 
+def _extract_tool_evidence(state: Any) -> tuple[list[Any], str | None]:
+    """Copy tool events and tool error from graph state, using empty defaults."""
+    if not isinstance(state, Mapping):
+        return [], None
+    raw_events = state.get("tool_events")
+    events = list(raw_events) if isinstance(raw_events, list) else []
+    raw_error = state.get("tool_error")
+    error = raw_error if isinstance(raw_error, str) else None
+    return events, error
+
+
 def _resolve_run_model_name(records: list[dict[str, Any]]) -> str:
     """Derive run-level model_name strictly from records without guessing from env vars."""
     distinct_models = {
@@ -164,6 +175,7 @@ def run_single_task(
         retrieved_text, retrieved_text_truncated = _extract_retrieved_text(
             state, use_retrieval
         )
+        tool_events, tool_error = _extract_tool_evidence(state)
 
         if not has_answer:
             return {
@@ -183,6 +195,8 @@ def run_single_task(
                 "retrieval_floor": retrieval_floor,
                 "retrieved_text": retrieved_text,
                 "retrieved_text_truncated": retrieved_text_truncated,
+                "tool_events": tool_events,
+                "tool_error": tool_error,
             }
 
         return {
@@ -202,6 +216,8 @@ def run_single_task(
             "retrieval_floor": retrieval_floor,
             "retrieved_text": retrieved_text,
             "retrieved_text_truncated": retrieved_text_truncated,
+            "tool_events": tool_events,
+            "tool_error": tool_error,
         }
     except Exception as exc:
         duration_seconds = time.perf_counter() - start_time
@@ -222,6 +238,8 @@ def run_single_task(
             "retrieval_floor": None,
             "retrieved_text": None,
             "retrieved_text_truncated": False,
+            "tool_events": [],
+            "tool_error": None,
         }
 
 

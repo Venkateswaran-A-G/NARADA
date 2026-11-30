@@ -603,3 +603,140 @@ Wait for the next task. Do not start the agent tool loop, the dataset or the UI.
 **Commit message**
 
 feat(tools): add 25 deterministic mock tools and live weather tool
+
+---
+
+## AUD-004 — Agent tool calling loop (STOPPED on regression failure)
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-004 |
+| Date and time | 2026-11-30 14:22:57 +05:30 (Asia/Kolkata) |
+| Task name | Agent tool calling loop with recorded tool events |
+| Prompt summary | Build a registry from MOCK_TOOLS and LIVE_TOOLS, add tool_events/tool_error state, bind tools in ask_llm, run at most 3 tool rounds, copy evidence into benchmark records, add six mocked tests, run one real graph observation, run regressions one at a time, append AUD-004, then stop. Do not touch tools, retrieval, judge, UI or middleware. Never break no-tool questions. If agent_retrieval breaks, stop and report rather than editing its tests. |
+| Branch and commit | `main` / `afee108` |
+| Files created | `tests/test_agent_tools.py` |
+| Files modified | `src/agent/nodes.py`, `src/agent/state.py`, `src/evaluator/benchmark_runner.py`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+
+**Commands run**
+
+1. `.\\.venv\\Scripts\\python.exe -m unittest discover -s tests -p test_agent_tools.py -v` → `Ran 6 tests in 0.012s` / `OK`
+2. `.\\.venv\\Scripts\\python.exe -c "from src.agent.graph import build_graph; g=build_graph(); r=g.invoke({'question':'What is the status of order ORD-101?'}); print(r.get('answer')); print(r.get('tool_events')); print(r.get('model_name'))"` → Step 6 output below.
+3. `.\\.venv\\Scripts\\python.exe -m unittest discover -s tests -p test_benchmark_runner.py -v` → `Ran 7 tests in 0.059s` / `OK`
+4. `.\\.venv\\Scripts\\python.exe -m unittest discover -s tests -p test_judge.py -v` → `Ran 6 tests in 0.003s` / `OK`
+5. `.\\.venv\\Scripts\\python.exe -m unittest discover -s tests -p test_retriever.py -v` → `Ran 7 tests in 4.674s` / `OK` (HF Hub unauthenticated warning; loading-weights progress)
+6. `.\\.venv\\Scripts\\python.exe -m unittest discover -s tests -p test_agent_retrieval.py -v` → `Ran 2 tests in 3.602s` / `FAILED (failures=1)`. Stop condition reached; remaining regression suites were not run.
+7. `git status --short; git diff --numstat; git branch --show-current; git rev-parse --short HEAD` → modified `src/agent/nodes.py` (+139/−11), `src/agent/state.py` (+3/−1), `src/evaluator/benchmark_runner.py` (+18/−0); untracked `tests/test_agent_tools.py`; branch `main`, commit `afee108`. Git warned that LF in the three modified Python files will be replaced by CRLF when Git next touches them.
+
+**Step 6 — real observation, verbatim**
+
+```text
+The status of order ORD-101 is "shipped".
+[{'tool': 'mock_order_status', 'arguments': {'order_id': 'ORD-101'}, 'observation': 'shipped', 'round': 1, 'error': None}]
+llama3.2:latest
+```
+
+This one real question did call the real tool, recorded one event, and returned a final answer. No prompt tuning was done.
+
+**Final tool event structure**
+
+Each event is a dictionary with exactly these five keys: `tool` (name), `arguments` (dict), `observation` (the tool's returned string, or `None` when the call failed before returning), `round` (integer starting at 1), and `error` (`None` or a string). Example from Step 6:
+
+```python
+{'tool': 'mock_order_status', 'arguments': {'order_id': 'ORD-101'}, 'observation': 'shipped', 'round': 1, 'error': None}
+```
+
+The loop allows at most 3 rounds. If tool calls still remain after round 3, `ask_llm` returns `error: tool loop limit reached` and sets `tool_error` to that same string. Unknown tools return `error: tool not available: <name>` and set `tool_error` to that same string.
+
+**Test results**
+
+| Suite | Tests | Status | Notes |
+|---|---|---|---|
+| `test_agent_tools.py` | 6 | OK (`Ran 6 tests in 0.012s` / `OK`) | Model mocked; no network; real tool used and spied |
+| `test_benchmark_runner.py` | 7 | OK (`Ran 7 tests in 0.059s` / `OK`) | Tool fields added without changing summary or judge call |
+| `test_judge.py` | 6 | OK (`Ran 6 tests in 0.003s` / `OK`) | unchanged |
+| `test_retriever.py` | 7 | OK (`Ran 7 tests in 4.674s` / `OK`) | unchanged |
+| `test_agent_retrieval.py` | 2 | FAILED (`Ran 2 tests in 3.602s` / `FAILED (failures=1)`) | Stop condition; existing test not edited |
+| `test_model_selection.py` | not run | not run | Stopped per explicit instruction after agent_retrieval failure |
+| `test_mock_tools.py` | not run | not run | Stopped per explicit instruction after agent_retrieval failure |
+| `test_real_apis.py` | not run | not run | Stopped per explicit instruction after agent_retrieval failure |
+
+**Six `test_agent_tools.py` test names**
+
+1. `test_tool_call_runs_real_tool_and_returns_final_answer`
+2. `test_tool_event_has_required_structure`
+3. `test_no_tool_call_returns_plain_answer_with_empty_events`
+4. `test_unknown_tool_returns_error_and_never_invents_answer`
+5. `test_three_round_limit_returns_error`
+6. `test_wrong_argument_name_records_error_event`
+
+**Blocking failure — exact evidence**
+
+`test_retrieved_context_reaches_model` failed at `spy.assert_called_once()`:
+
+```text
+AssertionError: Expected 'invoke' to have been called once. Called 2 times.
+```
+
+The first recorded call used the plain retrieval prompt string. The second call was a follow-up message list. In that run, the real `llama3.2:latest` model emitted `get_current_weather` with `{}` after seeing the retrieval-only question, so the tool call failed validation, an error `ToolMessage` was sent back, and the model produced a final answer. This means binding tools on every request changed the behaviour of a question that needs no tool, contrary to the explicit rule. The existing test was not edited and no prompt tuning was attempted.
+
+**Files and their state**
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `src/agent/nodes.py` | Registry, tool loop, event recording | implemented but blocking | Registry built from `MOCK_TOOLS` and `LIVE_TOOLS`; no hard-coded names; failed regression shows the no-tool path is not preserved for real model calls |
+| `src/agent/state.py` | Optional state fields | implemented | Added `tool_events` and `tool_error`; existing keys unchanged |
+| `src/evaluator/benchmark_runner.py` | Record tool evidence | implemented | `tool_events` and `tool_error` copied into completed, missing-answer and exception records |
+| `tests/test_agent_tools.py` | Six mocked tests | implemented | 6 tests OK; model mocked and real tool spied |
+| `docs/AUDIT_LOG.md` | Evidence log | appended | AUD-004 records the stop condition |
+
+**What works**
+
+- Six mocked tests OK with exact status line `Ran 6 tests in 0.012s` / `OK`; the real `mock_order_status.invoke` was spied and received `{'order_id': 'ORD-101'}`.
+- Step 6 real graph call used `mock_order_status`, observed `shipped`, and returned a final answer with one correctly shaped tool event.
+- Benchmark, judge and retriever regressions remain OK with counts 7, 6 and 7.
+- Runner records tool evidence without changing summary or judge call.
+
+**What is missing**
+
+- `test_model_selection.py`, `test_mock_tools.py` and `test_real_apis.py` were not rerun because the stop condition fired first.
+- No fix was applied for the agent_retrieval failure; the task stopped as instructed.
+- No dataset or UI work was started.
+
+**What is unverified**
+
+- Whether a design that binds tools only for tool-needed questions can preserve the no-tool path without hard-coding tool names.
+- Whether the three remaining regression suites would still pass after this change.
+- Whether tool choice is reliable across other questions.
+
+**Risks found**
+
+- Blocking: binding all tools on every request changes the no-tool path. `llama3.2:latest` called `get_current_weather` with no city for a retrieval-only question, producing two model invocations.
+- A wrong argument name is caught and recorded as an error event, but the model still receives the error text and may answer from it.
+- No judge verdict was produced for Step 6.
+
+**Decisions taken**
+
+- Tool registry is derived from the two existing registries at import time; tool names are not hard-coded in the loop.
+- `bind_tools(BOUND_TOOLS)` is called before every `invoke`; mocked tests verify the bind happens first.
+- Error events use `observation=None` and a string `error`; successful events use the tool's string output and `error=None`.
+- Unknown-tool and loop-limit errors set `tool_error` to the exact returned answer string.
+- The existing agent_retrieval test was not edited. No prompt tuning was attempted.
+
+**Known gaps**
+
+- Work is incomplete by explicit stop condition. AUD-004 does not claim all requested regression counts.
+- No commit was made.
+
+**Unproven claims**
+
+one real question shows what llama3.2:latest did once; it does not show the model chooses the right tool for other questions, and no answer was judged here
+
+**Next step**
+
+Report the blocker to the human. Decide separately whether tool binding should be conditional; do not edit `tests/test_agent_retrieval.py`.
+
+**Commit message**
+
+feat(agent): add tool calling loop with recorded tool events

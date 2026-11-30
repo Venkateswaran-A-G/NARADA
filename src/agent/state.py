@@ -1,4 +1,4 @@
-from typing import NotRequired
+from typing import Any, NotRequired
 
 from typing_extensions import TypedDict
 
@@ -12,3 +12,5 @@ class State(TypedDict):
     retrieval_floor: NotRequired[float]
     retrieved_text: NotRequired[str]
     retrieved_text_truncated: NotRequired[bool]
+    tool_events: NotRequired[list[dict[str, Any]]]
+    tool_error: NotRequired[str]
