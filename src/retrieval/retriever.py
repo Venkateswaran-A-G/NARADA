@@ -1,7 +1,11 @@
+from __future__ import annotations
+
 from functools import cache
 from pathlib import Path
 from qdrant_client.models import PointStruct
 from src.retrieval.vector_db import create_memory
+
+RELEVANCE_SCORE_THRESHOLD: float = 0.5
 
 
 @cache
@@ -27,7 +31,7 @@ def prepare_index(path: Path, mtime_ns: int):
     return encoder, client
 
 
-def retrieve_text(question, document_path=None):
+def _resolve_document_path(document_path: Path | str | None) -> Path:
     root = Path(__file__).resolve().parents[2]
     if document_path is None:
         chosen_path = root / "data" / "docs" / "sample.txt"
@@ -37,7 +41,16 @@ def retrieve_text(question, document_path=None):
             chosen_path = root / doc_path
         else:
             chosen_path = doc_path
-    resolved_path = chosen_path.resolve()
+    return chosen_path.resolve()
+
+
+def retrieve_text_with_score(
+    question: str,
+    document_path: Path | str | None = None,
+    score_threshold: float = RELEVANCE_SCORE_THRESHOLD,
+) -> tuple[str, float | None]:
+    """Retrieve matching text and similarity score, returning empty text below floor."""
+    resolved_path = _resolve_document_path(document_path)
     mtime_ns = resolved_path.stat().st_mtime_ns
     encoder, client = prepare_index(resolved_path, mtime_ns)
     query = encoder.encode(question).tolist()
@@ -45,15 +58,36 @@ def retrieve_text(question, document_path=None):
         collection_name="narada_docs",
         query=query,
         limit=1,
-        with_payload=True
+        with_payload=True,
     )
     if not result.points:
-        return ""
-    else:
-        point = result.points[0]
-        if point.payload is None:
-            return ""
-        text = point.payload.get("text", "")
-        if text is None:
-            return ""
-        return text
+        return "", None
+
+    point = result.points[0]
+    score: float | None = float(point.score) if point.score is not None else None
+
+    if point.payload is None:
+        return "", score
+
+    text = point.payload.get("text", "")
+    if text is None or not isinstance(text, str):
+        text = "" if text is None else str(text)
+
+    if score is None or score < score_threshold:
+        return "", score
+
+    return text, score
+
+
+def retrieve_text(
+    question: str,
+    document_path: Path | str | None = None,
+    score_threshold: float = RELEVANCE_SCORE_THRESHOLD,
+) -> str:
+    """Retrieve matching text above the relevance floor."""
+    text, _ = retrieve_text_with_score(
+        question=question,
+        document_path=document_path,
+        score_threshold=score_threshold,
+    )
+    return text
