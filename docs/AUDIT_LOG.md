@@ -483,3 +483,123 @@ Wait for the next task. Do not start the UI, tools or perturbations.
 **Commit message**
 
 fix(evaluator): judge by default and bound model calls
+
+---
+
+## AUD-003 — Deterministic mock tools and live weather tool
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-003 |
+| Date and time | 2026-11-30 14:10:32 +05:30 (Asia/Kolkata) |
+| Task name | 25 deterministic mock tools and one injectable live weather tool |
+| Prompt summary | Replace the two tool placeholders with 25 named deterministic LangChain tools and an Open-Meteo weather tool; keep every tool offline-testable; add two unittest suites with subTest loops and a skipped live test; run five regression suites; print registry and sample outputs; append this entry. Do not touch agent, graph, runner, judge, retrieval, UI or middleware. |
+| Branch and commit | `main` / `26bb07a` |
+| Files created | `tests/test_mock_tools.py`, `tests/test_real_apis.py` |
+| Files modified | `src/tools/mock_tools.py`, `src/tools/real_apis.py`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+
+**Commands run**
+
+1. An initial attempt to inspect `@tool` with an inline `exec(...)` failed in PowerShell with `SyntaxError: unterminated string literal`; it was a quoting problem, not a code defect. A direct import/invoke check replaced it.
+2. `.\.venv\Scripts\python.exe -c "from src.tools.mock_tools import MOCK_TOOLS; print(len(MOCK_TOOLS)); print(MOCK_TOOLS[0].name, MOCK_TOOLS[0].invoke('ORD-101')); print(MOCK_TOOLS[21].invoke({'value':10,'from_unit':'km','to_unit':'mi'}))"` → `25` / `mock_order_status shipped` / `6.2137`
+3. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_mock_tools.py -v` → `Ran 4 tests in 0.050s` / `OK`
+4. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_real_apis.py -v` → `Ran 6 tests in 0.000s` / `OK (skipped=1)`
+5. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_benchmark_runner.py -v` → `Ran 7 tests in 0.059s` / `OK`
+6. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_judge.py -v` → `Ran 6 tests in 0.002s` / `OK`
+7. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_retriever.py -v` → `Ran 7 tests in 4.617s` / `OK` (HF Hub unauthenticated warning; loading-weights progress)
+8. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_agent_retrieval.py -v` → `Ran 2 tests in 8.569s` / `OK` (HF Hub unauthenticated warning; loading-weights progress)
+9. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_model_selection.py -v` → `Ran 3 tests in 1.516s` / `OK`
+10. `.\.venv\Scripts\python.exe -c "from src.tools.mock_tools import MOCK_TOOLS; print(len(MOCK_TOOLS)); print([t.name for t in MOCK_TOOLS])"` → registry output below.
+11. `.\.venv\Scripts\python.exe -c "from src.tools.mock_tools import mock_order_status, mock_currency_conversion; print(mock_order_status.invoke('ORD-101')); print(mock_order_status.invoke('ORD-999')); print(mock_currency_conversion.invoke({'amount':1000,'from_currency':'INR','to_currency':'USD'}))"` → sample outputs below.
+12. `git branch --show-current; git rev-parse --short HEAD; Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"; git status --short; git diff --numstat` → `main` / `26bb07a` / `2026-11-30 14:10:32 +05:30`; modified `src/tools/mock_tools.py` (+317/−1), `src/tools/real_apis.py` (+92/−1); untracked `AGENTS.md`, `tests/test_mock_tools.py`, `tests/test_real_apis.py`. Git warned that LF in both tool modules will be replaced by CRLF when Git next touches them. `AGENTS.md` was read but not edited by this task.
+
+`AGENTS.md` was present and read this time; it was absent in AUD-002 and AUD-002A, which were not rewritten.
+
+**Test results**
+
+| Suite | Tests | Status | Warnings / notes |
+|---|---|---|---|
+| `test_mock_tools.py` | 4 | OK (`Ran 4 tests in 0.050s` / `OK`) | 51 subTest cases: every tool has a known and an unknown case; return window has an extra zero case |
+| `test_real_apis.py` | 6 | OK (`Ran 6 tests in 0.000s` / `OK (skipped=1)`) | 5 offline pass, 1 live test skipped via `NARADA_LIVE_WEATHER` |
+| `test_benchmark_runner.py` | 7 | OK (`Ran 7 tests in 0.059s` / `OK`) | unchanged |
+| `test_judge.py` | 6 | OK (`Ran 6 tests in 0.002s` / `OK`) | unchanged |
+| `test_retriever.py` | 7 | OK (`Ran 7 tests in 4.617s` / `OK`) | HF Hub unauthenticated warning |
+| `test_agent_retrieval.py` | 2 | OK (`Ran 2 tests in 8.569s` / `OK`) | HF Hub unauthenticated warning |
+| `test_model_selection.py` | 3 | OK (`Ran 3 tests in 1.516s` / `OK`) | unchanged |
+
+**Evidence — 26 tool names**
+
+```
+25
+['mock_order_status', 'mock_refund_status', 'mock_tracking_history', 'mock_payment_method', 'mock_invoice_amount', 'mock_customer_lookup', 'mock_customer_tier', 'mock_customer_balance', 'mock_customer_notes', 'mock_product_price', 'mock_stock_level', 'mock_product_description', 'mock_warranty_months', 'mock_ticket_status', 'mock_ticket_owner', 'mock_sla_hours', 'mock_escalation_path', 'mock_shipping_estimate', 'mock_return_window', 'mock_meeting_room', 'mock_office_hours', 'mock_unit_conversion', 'mock_currency_conversion', 'mock_days_between', 'mock_percentage']
+get_current_weather  (LIVE_TOOLS[0], verified by name in test_success_from_recorded_responses)
+```
+
+**Evidence — three sample invocations**
+
+```
+shipped
+not found: order ORD-999
+1000.00 INR = 12.00 USD (simulated rate 0.0120)
+```
+
+**Files and their state**
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `src/tools/mock_tools.py` | 25 deterministic tools | implemented | Fixed dictionaries, no randomness/sleep/network; exact registry order; all outputs are strings |
+| `src/tools/real_apis.py` | Live weather tool | implemented | Open-Meteo geocode then current weather in UTC, 10 s timeout per request, injectable client, fixed error strings |
+| `tests/test_mock_tools.py` | Mock tool tests | implemented | Four unittest methods using `subTest`; 51 cases plus registry and arithmetic checks |
+| `tests/test_real_apis.py` | Weather tests | implemented | Five offline cases with a fake client and one `skipUnless` live case |
+| `docs/AUDIT_LOG.md` | Evidence log | implemented | AUD-003 appended only |
+
+**What works**
+
+- 25 mock tools are registered in the required order with unique snake_case names; 4 tests OK over 51 `subTest` cases (`Ran 4 tests in 0.050s` / `OK`).
+- Every tool returned a string in both the table and determinism checks; unknown inputs returned `not found:` strings naming the input.
+- Weather tool: 6 tests OK with 5 offline passes and 1 skip (`Ran 6 tests in 0.000s` / `OK (skipped=1)`); the fake client verified two calls with timeout 10 and zero calls for blank input.
+- All five regression counts unchanged: 7, 6, 7, 2, 3.
+
+**What is missing**
+
+- No agent tool-calling loop; tools are not connected to the graph or benchmark runner.
+- No real-system data behind the mock tools; the live weather test is skipped unless `NARADA_LIVE_WEATHER=1`.
+- No tool usage in `data/results_log.json`; this task deliberately did not run the benchmark.
+
+**What is unverified**
+
+- Live Open-Meteo behaviour on this machine; the recorded fake responses prove only the parsing and formatting path.
+- Whether Open-Meteo's current weather payload always supplies `temperature_2m`, `wind_speed_10m` and `time` in the shape used here.
+- Whether the tool factory names will match a future agent tool-binding layer.
+
+**Risks found**
+
+- Mock data is fixed and will not reflect real orders, customers, inventory or finance systems.
+- Injecting a broken client into `get_weather` can produce `error: bad response`; that is by design and does not raise for expected failures.
+- A future agent loop must call these tools by their exact names or they will not resolve.
+
+**Decisions taken**
+
+- Currency rates are fixed file constants (`INR_TO_USD_RATE`, `USD_TO_INR_RATE`, `EUR_TO_INR_RATE`, `INR_TO_EUR_RATE`) and every conversion string says `simulated rate`; no live FX API is called.
+- Unit conversions use fixed multiplicative factors and four decimal places; temperature conversions map c/f both ways.
+- `mock_return_window` returns `not returnable` for a zero window while still using the fixed SKU dictionary.
+- `get_weather` accepts an optional client so tests never touch the network; the `@tool` wrapper stays single-argument.
+- No files outside `src/tools/`, `tests/` and `docs/AUDIT_LOG.md` were edited.
+
+**Known gaps**
+
+- No agent loop, no dataset expansion, no UI display of tools, and no live network test in the default suite.
+- Did not commit; did not start the agent tool loop, the dataset or the UI.
+
+**Unproven claims**
+
+these tools return fixed simulated data; they prove the agent can be given tools, not that the data reflects any real system
+
+**Next step**
+
+Wait for the next task. Do not start the agent tool loop, the dataset or the UI.
+
+**Commit message**
+
+feat(tools): add 25 deterministic mock tools and live weather tool
