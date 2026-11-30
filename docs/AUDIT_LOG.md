@@ -4266,3 +4266,375 @@ Wait for the next task.
 **Commit message**
 
 feat(benchmark): separate grounded and ungrounded scores in the comparison
+
+### AUD-011 — final documentation truth pass (2026-11-30 20:14:16 +05:30)
+
+| Field | Content |
+|---|---|
+| Entry ID | `AUD-011` |
+| Date and time | 2026-11-30 20:14:16 +05:30 |
+| Task name | Final documentation pass |
+| Prompt summary | Check dependency pins, remove the stale singular result file, print git state, run the final suite, verify the dashboard default and tab values, list disabled not-implemented panels, capture or confirm five screenshot filenames, rewrite the README in the required order from stored runs only, and append this final audit entry. |
+| Branch and commit | `main`; `a761806` |
+| Files created | none |
+| Files modified | `README.md`; `docs/AUDIT_LOG.md` |
+| Files deleted | `data/result_log.json` |
+| Commands run | exact commands and relevant real output appear below |
+| Test results | Final full suite: `Ran 88 tests in 7.648s` / `OK (skipped=1)`. Count is unchanged from `AUD-010A`. |
+| Files and their state | see the table below |
+| What works | dependency pins, stale-file removal, final suite, dashboard default selection, all four tab probes, comparison values and README numbers |
+| What is missing | `docs/screenshots/` is absent; none of the five requested screenshots was available for visual verification |
+| What is unverified | 100% zoom readability, cut-off labels and empty axes in the five requested screenshots; no human visual screenshot review was possible |
+| Risks found | screenshot evidence is missing; the Run details failure chart counts records with no error type as `Other`, so it is not a failed-task count and is now stated as such in the README |
+| Decisions taken | no evaluator, rubric, rule marker, dataset row or runner behaviour was changed; no model was rerun; no planned feature was described as built; no commit, push, checkout or reset was run |
+| Known gaps | see the Gaps subsection below |
+| Unproven claims | the ungrounded correct rate bounds dataset guessability for these 150 tasks only; it does not measure the model's world knowledge, because the model that skipped tools may have skipped them for unrelated reasons |
+| Next step | Capture the five named screenshots into `docs/screenshots/`, then verify them at 100% zoom; no further doc rewrite is implied by this entry |
+| Commit message | docs: make the readme match the measured results |
+
+#### Step 1 — hygiene
+
+Import audit command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_import_audit.py"
+```
+
+Real output:
+
+```text
+THIRD_PARTY_IMPORTS 11
+IMPORT httpx -> httpx installed=0.28.1 pinned=0.28.1
+IMPORT langchain_core -> langchain-core installed=1.7.6 pinned=1.7.6
+IMPORT langchain_ollama -> langchain-ollama installed=1.1.0 pinned=1.1.0
+IMPORT langgraph -> langgraph installed=1.2.20 pinned=1.2.20
+IMPORT ollama -> ollama installed=0.6.3 pinned=0.6.3
+IMPORT plotly -> plotly installed=7.2.0 pinned=7.2.0
+IMPORT qdrant_client -> qdrant-client installed=1.20.0 pinned=1.20.0
+IMPORT requests -> requests installed=2.34.2 pinned=2.34.2
+IMPORT sentence_transformers -> sentence-transformers installed=6.2.0 pinned=6.2.0
+IMPORT streamlit -> streamlit installed=1.67.0 pinned=1.67.0
+IMPORT typing_extensions -> typing_extensions installed=4.16.0 pinned=4.16.0
+MISSING_FROM_REQUIREMENTS none
+PINNED_LINES 45
+```
+
+`requirements.txt` was left unchanged; all 45 lines are pinned and every third-party import, including `streamlit`, `plotly`, `qdrant-client`, `sentence-transformers`, `langgraph`, `langchain-core`, `langchain-ollama` and `ollama`, was already pinned to the installed version. Final file content:
+
+```text
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.10.23
+charset-normalizer==3.5.2
+distro==1.9.0
+h11==0.16.0
+httpcore==1.0.9
+httpcore2==2.16.0
+httpx==0.28.1
+httpx2==2.16.0
+idna==3.20
+jsonpatch==1.45
+jsonpointer==3.10
+langchain==1.4.9
+langchain-core==1.7.6
+langchain-ollama==1.1.0
+langchain-protocol==0.0.21
+langgraph==1.2.20
+langgraph-checkpoint==4.3.1
+langgraph-prebuilt==1.1.1
+langgraph-sdk==0.4.14
+langsmith==0.14.17
+ollama==0.6.3
+orjson==3.13.0
+ormsgpack==1.13.1
+packaging==26.3
+pydantic==2.14.3
+pydantic_core==2.50.4
+PyYAML==6.0.3
+qdrant-client==1.20.0
+requests==2.34.2
+requests-toolbelt==1.0.0
+sentence-transformers==6.2.0
+sniffio==1.3.1
+tenacity==9.2.1
+truststore==0.10.5
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+urllib3==2.8.0
+uuid_utils==0.19.0
+websockets==17.4
+xxhash==4.1.0
+zstandard==0.25.0
+streamlit==1.67.0
+plotly==7.2.0
+```
+
+Reference check for the stale singular result file:
+
+```text
+git grep -n -I -e "result_log" -- .
+```
+
+Output was empty with exit code `1`; no tracked file imports or reads `result_log.json` by name. `data/` was read and showed both `result_log.json` and `results_log.json` before deletion.
+
+Deletion and confirmation:
+
+```text
+Remove-Item -LiteralPath "D:\NARADA\data\result_log.json"
+Test-Path -LiteralPath "D:\NARADA\data\result_log.json"
+```
+
+Real output: no output from `Remove-Item`; `False` from `Test-Path`.
+
+Git state commands and real output:
+
+```text
+git status --short
+```
+
+```text
+ D data/result_log.json
+```
+
+```text
+git log --oneline -12
+```
+
+Final commit list:
+
+```text
+a761806 feat(benchmark): separate grounded and ungrounded scores in the comparison
+f02289c feat(evaluator): decide refusals and tool errors by rule
+c4d4a10 fix(evaluator): teach the judge to credit honest refusals
+fca6ec9 fix(evaluator): align task expectations and detect malformed answers
+3c1bf59 fix(benchmark): add offset slicing for this run's audit
+6b0e31e fix(ui): default to a real run and draw honest charts
+089fcbb feat(models): add hosted client model import and per-model runs
+682313b feat(ui): rebuild dashboard with charts traces and model lab
+b49adc2 updated plotly in requirements
+d3e26f5 feat(ui): add streamlit app showing real tool events
+1c35b04 chore(deps): add streamlit to requirements
+6a75189 fix(evaluator): judge facts not phrasing and show it tool evidence
+```
+
+Full suite command and final output:
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+```text
+----------------------------------------------------------------------
+Ran 88 tests in 7.648s
+
+OK (skipped=1)
+```
+
+The skipped test was the `NARADA_LIVE_WEATHER`-gated live-network test. An earlier full run in this task printed `Ran 88 tests in 13.179s` / `OK (skipped=1)`; both runs had the same count and status.
+
+#### Step 2 — dashboard
+
+Server command, started detached with stdout and stderr redirected:
+
+```text
+.\.venv\Scripts\python.exe -m streamlit run src/ui/app.py --server.headless=true --server.address=127.0.0.1 --server.port=8766 --server.enableAgentApi=true
+```
+
+Start output was PID `26404`; stdout showed `URL: http://127.0.0.1:8766`; stderr showed `2026-11-30 20:09:39.549 Uvicorn server started on 127.0.0.1:8766`. Probe command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_step2_final_probe.py"
+```
+
+Relevant real output:
+
+```text
+HEALTH ok
+STATUS ready
+EXCEPTIONS 0
+STORED_RUNS_NEWEST_FIRST
+RUN 2026-11-30T13:56:38.793025Z qwen2.5:0.5b 150 full run
+RUN 2026-11-30T13:51:47.001329Z qwen2.5:0.5b 3 verification run
+RUN 2026-11-30T13:51:17.425129Z qwen2.5:0.5b 2 verification run
+RUN 2026-11-30T13:51:02.564928Z llama3.2:latest 2 verification run
+RUN 2026-11-30T13:40:18.742206Z llama3.2:latest 150 full run
+DEFAULT_INDEX 0
+EXPECTED_DEFAULT_RUN 2026-11-30T13:56:38.793025Z
+AGENT_RUN_SELECTOR 2026-11-30T13:56:38.793025Z | qwen2.5:0.5b | 150 tasks
+STATUS_PILL 2026-11-30T13:56:38.793025Z | full run | judging enabled
+KPI_VALUES
+KPI Total tasks 150 in the selected run
+KPI Completed 150 of 150 tasks
+KPI Failed 0 of 150 tasks
+KPI Correct rate 54.7% of 150 judged
+KPI Median duration 0.52s from 150 timed tasks
+KPI Tool-event share 76.0% 114 of 150 tasks
+TAB Ask the agent
+QUESTION What is the status of order ORD-101?
+TOGGLE ask_use_tools False disabled False
+TOGGLE ask_use_retrieval False disabled False
+ASK_DOCUMENT_PATH '' disabled True
+ASK_CAPTION Run a question to see the live answer, evidence and trace.
+ASK_RUN_BUTTON Run disabled False
+TAB Run details
+CHART Horizontal bar chart of verdict counts for the selected run traces 1
+TRACE {"name": "verdicts", "text": ["82", "67", "1", "0"], "x": [82, 67, 1, 0], "y": ["correct", "incorrect", "inconclusive", "not_judged"]}
+DURATION_CATEGORY_COUNTS {"arithmetic": 2, "boundary_case": 21, "combined_facts": 10, "conversion": 2, "error_path": 10, "happy_path": 80, "unknown_input": 25}
+CHART Bar chart of tasks by tool rounds traces 1
+TRACE {"name": "tasks", "text": ["36", "113", "1", "0"], "x": ["0", "1", "2", "3"], "y": [36, 113, 1, 0]}
+JUDGE_SCORE_COUNTS {"0.0": 67, "0.8": 1, "1.0": 81}
+CHART Bar chart of failure counts by error type traces 1
+TRACE {"name": "failures", "text": ["0", "0", "0", "150"], "x": [0, 0, 0, 150], "y": ["MissingAnswerError", "FileNotFoundError", "TimeoutError", "Other"]}
+CHART Scatter chart of retrieval scores by verdict traces 0
+EMPTY_STATE No records in this run used retrieval.
+TIMELINE_STATUS_COUNTS {"completed": 150}
+TASK_TABLE_FULL_VERDICTS {"correct": 82, "inconclusive": 1, "incorrect": 67}
+TASK_TABLE_ROWS 150
+TAB Model lab
+INSTALLED_MODELS [["qwen2.5:0.5b", "397 MB", "4 hours ago"], ["llama3.2:latest", "2.0 GB", "3 weeks ago"]]
+HOSTED_FIELD hosted_provider Provider 'OpenAI-compatible' disabled False
+HOSTED_FIELD hosted_base_url Base URL '' disabled False
+HOSTED_FIELD hosted_model_name Model name '' disabled False
+HOSTED_FIELD $$ID-f3060f1ddeb9c5bc4d6f7ffd466ba88d-None API key None disabled False
+UPLOAD_STATE No file selected.
+UPLOAD_CONTROL model_file_upload support action_unsupported disabled False
+NOT_IMPLEMENTED_PANELS
+PANEL candidate.gguf Registered not implemented ? metadata registration only; the model is unavailable for execution. state notimplemented disabled True
+PANEL candidate.safetensors Registered not implemented ? metadata registration only; the model is unavailable for execution. state notimplemented disabled True
+PANEL candidate.bin Registered not implemented ? no model registration backend exists. state notimplemented disabled True
+TAB Comparison
+COMPARE_FIRST 2026-11-30T13:56:38.793025Z | qwen2.5:0.5b | 150 tasks
+COMPARE_SECOND 2026-11-30T13:40:18.742206Z | llama3.2:latest | 150 tasks
+CAPTION Shared judged task count: 150.
+CAPTION Decision split on shared tasks: first run 34 rule / 116 judge; second run 24 rule / 126 judge.
+COMPARE_ROW Run id | 2026-11-30T13:56:38.793025Z | 2026-11-30T13:40:18.742206Z
+COMPARE_ROW Model | qwen2.5:0.5b | llama3.2:latest
+COMPARE_ROW Total tasks | 150 | 150
+COMPARE_ROW Judged tasks | 150 | 150
+COMPARE_ROW Shared judged tasks | 150 | 150
+COMPARE_ROW Correct (shared) | 82 | 128
+COMPARE_ROW Incorrect (shared) | 67 | 22
+COMPARE_ROW Correct rate (shared) | 0.546667 | 0.853333
+COMPARE_ROW Tool-event tasks (shared) | 114 | 148
+COMPARE_ROW Correct rate with tool events (shared) | 80/114 | 128/148
+COMPARE_ROW No-tool-event tasks (shared) | 36 | 2
+COMPARE_ROW Correct rate with no tool events (shared) | 2/36 | 0/2
+COMPARE_ROW Tool-event share (shared) | 0.760000 | 0.986667
+COMPARE_ROW Median duration s (shared) | 0.518394 | 1.032831
+COMPARE_ROW Failure count (shared) | 0 | 0
+COMPARE_ROW decided_by_rule (shared) | 34 | 24
+COMPARE_ROW decided_by_judge (shared) | 116 | 126
+```
+
+The comparison tab also printed all four rule-written conclusion sentences and the note `Rule-based from stored records; no model was called for this comparison.` The radar traces were `r` values `[0.546667, 0.76, 0.0, 0.0, 0.546667]` for `qwen2.5:0.5b` and `[0.853333, 0.986667, 0.0, 0.0, 0.853333]` for `llama3.2:latest` over Correct rate, Tool-use rate, Grounded rate, Failure rate and the repeated first axis. The console rendered the em dash in the two not-implemented details as `?`; the source strings in `src/ui/components.py` contain the em dash.
+
+Every panel that showed `not implemented` was checked: the only panel name was `Registered` in the model-file upload stage view. Both source branches returned `state="notimplemented"` (`disabled=True` in the probe), and `theme.STAGE_TEMPLATE` renders that state as `narada-stage-notimplemented`. The import backend never reports a registered model for these branches. The server was stopped after the probe with `Stop-Process -Id 26404 -Force`; no output was printed.
+
+Screenshot check command:
+
+```text
+if (Test-Path -LiteralPath "D:\NARADA\docs\screenshots") { Get-ChildItem -LiteralPath "D:\NARADA\docs\screenshots" -Name } else { "MISSING_DIRECTORY" }
+```
+
+Real output:
+
+```text
+MISSING_DIRECTORY
+```
+
+Requested screenshot filenames, all unverified and absent: `docs/screenshots/run-overview.png`, `docs/screenshots/charts.png`, `docs/screenshots/agent-trace.png`, `docs/screenshots/comparison-grounded.png`, `docs/screenshots/model-lab.png`. No file was opened, so no 100% zoom, label or axis claim is made.
+
+#### Step 3 — dataset and definitive numbers
+
+Dataset and results probe command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_final_facts_probe.py"
+```
+
+Relevant real output:
+
+```text
+BENCHMARK_ROWS 150
+MOCK_ROWS 100
+LIVE_ROWS 50
+DISTINCT_TOOL_REQUIRED 26
+SHARED_JUDGED_COUNT 150
+SHARED_SET_IS_150 True
+JUDGE_MODEL_A llama3.2:latest
+JUDGE_MODEL_B llama3.2:latest
+RUN_SUMMARY 2026-11-30T13:40:18.742206Z llama3.2:latest 1.3.0 llama3.2:latest 24 126
+RUN_SUMMARY 2026-11-30T13:56:38.793025Z qwen2.5:0.5b 1.3.0 llama3.2:latest 34 116
+HUMAN_DECIDED 9
+HUMAN_UNCERTAIN 3
+RUBRIC_VERSION 1.3.0
+RETRIEVAL_FLOOR 0.3
+```
+
+`DISTINCT_TOOL_REQUIRED 26` is 25 mock tools plus the one live tool `get_current_weather`. Definitive results table used in the README:
+
+| Run id | Answer model | Merged correct | Grounded only | Judge-decided correct | Tool-event share | Median duration | Ungrounded correct |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `2026-11-30T13:40:18.742206Z` | `llama3.2:latest` | 128/150 (85.3%) | 128/148 (86.5%) | 107/126 (84.9%) | 148/150 (98.7%) | 1.032831 s | 0/2 (0.0%) |
+| `2026-11-30T13:56:38.793025Z` | `qwen2.5:0.5b` | 82/150 (54.7%) | 80/114 (70.2%) | 69/116 (59.5%) | 114/150 (76.0%) | 0.518394 s | 2/36 (5.6%) |
+
+The README was rewritten in this exact section order: What NARADA is; Quick start; How the benchmark is built; Results; What the numbers mean; Feature status; Known limitations; Project layout and audit-entry guide. The exact claim line is `**Claim:** an agent benchmark that measures its own judge`. A word scan for `accurate`, `reliable` and `validated` in `README.md` returned no matches.
+
+#### Files and their state
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `requirements.txt` | Pinned third-party packages | unchanged, verified | Every third-party import was already pinned to the installed version |
+| `data/result_log.json` | Stale singular result file | deleted | No tracked file referenced `result_log`; plural `results_log.json` is the live store |
+| `README.md` | User-facing truth pass | modified | Rewritten from stored runs only, with the required section order and claim |
+| `docs/AUDIT_LOG.md` | Evidence record | modified | This entry records commands, outputs, counts and gaps |
+| `data/results_log.json` | Stored runs | unchanged | Source of every result number; no run was added or edited |
+| `data/benchmark.csv` | Dataset | unchanged | Row count and split were read only |
+| `src/ui/app.py` | Dashboard wiring | unchanged | Verified through the running app and agent API; no code change requested |
+| `docs/screenshots/` | Screenshot destination | absent | User capture was required; no screenshot was invented |
+
+#### Risks, decisions and gaps
+
+**Risks found**
+
+- `docs/screenshots/` does not exist, so the screenshot part of Step 2 is unproven.
+- The Run details failure chart shows `Other=150` while the KPI shows `Failed=0`; the chart counts records with no error type across all tasks. This was left unchanged because the task was documentation-only, and the README now says to use the `Failed` KPI for failed tasks.
+
+**Decisions taken**
+
+- Did not change any evaluator, rubric, rule marker, dataset row or runner behaviour.
+- Did not rerun any model, call a judge for new text or alter stored results.
+- Did not add any package or modify `requirements.txt`.
+- Did not describe a planned item as built.
+- Did not commit, push, checkout or reset anything.
+
+**What is missing**
+
+- The five named screenshots.
+- A visual screenshot review at 100% zoom.
+- No new benchmark run was requested or performed.
+
+**What is unverified**
+
+- Whether the five requested screenshots, once captured, will have cut-off labels or empty axes.
+- Whether the dashboard looks correct in a human browser; the check was a running Streamlit server plus the agent-API element tree and data.
+
+**Gaps**
+
+- Hosted API client — listed as planned in the README and not counted among measured benchmark results.
+- GGUF import — listed as planned in the README and not counted among measured benchmark results.
+- Request timeout — the installed Ollama answer-model client has no request-timeout parameter; one recorded task took `441 s`.
+- Ten retrieval tasks — listed as planned in the README and not present in the 150-row dataset.
+- Judge agreement — hand labels agree with `8 of 9` decided labels. The two named failure modes are: `L-002` wind direction of `2026 degrees` accepted, and the not-found rule blind to invention that follows a refusal.
+
+**Unproven claims**
+
+the ungrounded correct rate bounds dataset guessability for these 150 tasks only; it does not measure the model's world knowledge, because the model that skipped tools may have skipped them for unrelated reasons.
+
+**Next step**
+
+Wait for the five screenshots, then verify each file at 100% zoom for readable labels, no cut-off text and no empty axes.
+
+**Commit message**
+
+docs: make the readme match the measured results

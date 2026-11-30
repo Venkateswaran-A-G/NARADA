@@ -1,137 +1,130 @@
-# 🛡️ NARADA: Noise-Aware Retrieval and Decision Assessment for AI Agents
+# NARADA
 
+## What NARADA is
 
-[![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
-[![LangGraph](https://img.shields.io/badge/LangGraph-Agent-orange.svg)](https://python.langchain.com/docs/langgraph)
-[![Ollama](https://img.shields.io/badge/Ollama-Llama3-green.svg)](https://ollama.com/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-UI-red.svg)](https://streamlit.io/)
+NARADA is a local benchmark and evidence dashboard for tool-using agents. It runs a fixed 150-task dataset, stores every task record, grades answers with rubric `1.3.0` plus a rule layer, and shows the stored evidence in a Streamlit dashboard.
 
-**NARADA** is an enterprise-grade autonomous AI agent evaluation framework that stress-tests Large Language Models (LLMs) under adversarial noise conditions. It benchmarks real-world agent performance across 150+ tasks using live APIs, mock tools, and controlled perturbations.
+**Claim:** an agent benchmark that measures its own judge
 
----
+## Quick start
 
-## 🎯 Problem Statement
+Run these commands from the repository root on Windows:
 
-As enterprises deploy autonomous AI agents to interact with real-world APIs (Search, Weather, Code Execution), these agents become highly vulnerable to:
-* **Adversarial noise** in tool outputs
-* **Conflicting context** in retrieved documents  
-* **Corrupted API responses**
-* **Hallucinated tool arguments**
-
-Current evaluation methods rely on synthetic mock environments that fail to capture real-world complexity. **NARADA solves this** by providing a production-grade red-teaming framework.
-
----
-
-## ✨ Key Features
-
-### 🔬 **Advanced Evaluation**
-* **150-Task Benchmark Dataset** covering real-world scenarios
-* **LLM-as-a-Judge** semantic evaluation system
-* **Automated Failure Classification** (Wrong Tool, Argument Hallucination, Context Failure)
-* **Abstention Rate Tracking** (measuring AI safety)
-
-### 🔌 **Real-World Testing**
-* **25 Mock Tools** for controlled baseline testing
-* **5 Live APIs**: DuckDuckGo Search, Wikipedia, Open-Meteo Weather, Arxiv, Python REPL
-* **Middleware Interceptor** to inject adversarial noise into real API responses
-* **Qdrant Vector Database** with hybrid semantic search
-
-### 🤖 **Multi-Model Comparison**
-* **Local Models**: Llama 3.1 (8B), Mistral (via Ollama)
-* **API Models**: Gemini 1.5 Flash, GPT-4o-mini
-* **Performance Metrics**: Accuracy, Latency, Hallucination Rate, Noise Sensitivity Index
-
-### 📊 **Interactive Dashboard**
-* Real-time agent execution traces
-* Comparative analytics (Local vs API models)
-* Failure mode visualization
-* Live leaderboard system
-
----
-
-## 🏗️ System Architecture
-
-```mermaid
-graph TD
-    User[User Query] --> Agent[LangGraph Agent Orchestrator]
-    Agent --> Mock[Mock Tools - 25 functions]
-    Agent --> Real[Real APIs - 5 live services]
-    Agent --> Qdrant[Qdrant RAG - Document Retrieval]
-    Mock --> Interceptor[Middleware Interceptor - Noise Injection]
-    Real --> Interceptor
-    Qdrant --> Interceptor
-    Interceptor --> Judge[LLM-as-a-Judge - Evaluation & Scoring]
-    Judge --> Dashboard[Streamlit Dashboard - Analytics & Visualization]
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+ollama pull llama3.2:latest
+ollama pull qwen2.5:0.5b
 ```
 
----
+Run the full benchmark with one answer model:
 
-## 📁 Project Structure
+```powershell
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --model llama3.2:latest
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --model qwen2.5:0.5b
+```
+
+Run a slice with `--limit` and `--offset`:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --model qwen2.5:0.5b --limit 3 --offset 100
+```
+
+Re-judge stored answers from an existing run without calling the answer model again:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --rejudge 2026-11-30T13:40:18.742206Z
+```
+
+Open the dashboard:
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run src/ui/app.py
+```
+
+Run the full test suite:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+## How the benchmark is built
+
+- The dataset in `data/benchmark.csv` has **150 tasks**: **100 mock tasks** with `M-` ids and **50 live tasks** with `L-` ids.
+- Tasks use **25 mock tools** plus **one live API tool**, `get_current_weather`, which calls Open-Meteo. Each mock tool is used four times.
+- The runner records the question, answer, category, status, duration, tool events and judge result for every task, then appends the whole run to `data/results_log.json` with a run id based on the finish time.
+- Answers are graded with rubric `1.3.0`. A rule layer first decides clear refusals and tool-error strings; other answers go to the judge model.
+- The local retrieval path uses Qdrant with a retrieval floor of `0.30`. The two stored comparison runs contain no tool records with retrieval scores, so no retrieval claim is made from them.
+- `--limit` and `--offset` select a slice for a smaller run. `--rejudge` re-grades stored answers and appends a new run with its own run id.
+
+## Results
+
+Both runs below share the same 150 judged task ids. No answer model was rerun to build this table.
+
+| Run id | Answer model | Merged correct (judge + rule) | Grounded only (≥1 tool event) | Judge-decided correct | Tool-event share | Median duration | Ungrounded correct (no tool event) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `2026-11-30T13:40:18.742206Z` | `llama3.2:latest` | 128/150 (85.3%) | 128/148 (86.5%) | 107/126 (84.9%) | 148/150 (98.7%) | 1.032831 s | 0/2 (0.0%) |
+| `2026-11-30T13:56:38.793025Z` | `qwen2.5:0.5b` | 82/150 (54.7%) | 80/114 (70.2%) | 69/116 (59.5%) | 114/150 (76.0%) | 0.518394 s | 2/36 (5.6%) |
+
+The rule layer decided 24 tasks in the first run and 34 in the second; the judge decided 126 and 116 tasks respectively.
+
+## What the numbers mean
+
+- **Merged correct** counts `correct` verdicts over all 150 judged tasks, whether the verdict came from the rule layer or the judge.
+- **Grounded only** conditions on tasks with at least one recorded tool event. **Ungrounded** means no tool event was recorded.
+- The ungrounded correct rate is an upper bound on guessability for these 150 tasks only. It does not measure the model's world knowledge, because the model that skipped tools may have skipped them for unrelated reasons.
+- The gap between the two merged rates is `0.306667` (44/150). The judge's measured instability is larger in count: **23 of 150** verdicts moved at least once and **6** moved twice across three rubric versions with every answer frozen.
+- Hand labels agree with **8 of 9** decided labels. `L-002` is the only decided disagreement; three further hand labels are marked uncertain and are not counted.
+- The judge is `llama3.2:latest`, which is also the answering model for the first run. A verdict is one model's opinion under a written rubric, not an objective fact about the answer.
+
+## Feature status
+
+Planned rows are listed only to state status. They are not part of the measured results above.
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Benchmark runner, `--limit`, `--offset` and `--rejudge` | Built | `src/evaluator/benchmark_runner.py`; stored runs; unit tests |
+| 150-task dataset with 25 mock tools and one live API tool | Built | `data/benchmark.csv`; `tests/test_dataset.py` |
+| Rubric `1.3.0` and rule layer | Built | `src/evaluator/judge.py`; `src/evaluator/rules.py` |
+| Local Qdrant retrieval path with floor `0.30` | Built | `src/retrieval/retriever.py`; retrieval tests |
+| Four-tab Streamlit dashboard and stored-run comparison | Built | `src/ui/app.py`; agent-API check recorded in `docs/AUDIT_LOG.md` |
+| unittest suite | Built | `tests/`; full-suite command in Quick start |
+| Hosted API client | Planned | Not counted as built in this README |
+| GGUF import | Planned | Not counted as built in this README |
+| Ten retrieval tasks | Planned | Not counted as built in this README |
+
+## Known limitations
+
+- The answer-model client has no request timeout in the installed Ollama client. One recorded task took `441 s`.
+- The judge is unstable: `23 of 150` verdicts moved at least once and `6` moved twice when answers were frozen.
+- There is one run per model, so these numbers are not repeated trials.
+- The tasks are designed for this benchmark; they are not a random sample of real work.
+- The Run details failure chart counts records without an error type as `Other`; use the `Failed` KPI for failed tasks.
+- This project was built and tested on Windows only.
+
+## Project layout and audit-entry guide
 
 ```text
 NARADA/
 ├── src/
-│   ├── agent/            # LangGraph state machine & nodes
-│   ├── tools/            # Mock tools & real API wrappers
-│   ├── middleware/       # Noise injection interceptor
-│   ├── retrieval/        # Qdrant vector database logic
-│   ├── evaluator/        # LLM-as-a-Judge scoring
-│   └── ui/               # Streamlit dashboard
+│   ├── agent/          # LangGraph agent state and nodes
+│   ├── tools/          # Mock tools and the live weather tool
+│   ├── retrieval/      # Qdrant retrieval and the 0.30 floor
+│   ├── evaluator/      # Runner, rubric 1.3.0 judge, rules and comparison
+│   ├── models/         # Model registry and model-lab backends
+│   └── ui/             # Streamlit app, panels, charts and theme
 ├── data/
-│   ├── benchmark.csv     # 150-task evaluation dataset
-│   └── results_log.json  # Automated evaluation logs
-├── main.py               # Entry point
-├── requirements.txt      # Dependencies
-└── README.md
+│   ├── benchmark.csv   # 150-task dataset
+│   ├── results_log.json # Stored runs used for every result here
+│   ├── comparison.md   # Rule-written two-model sentences
+│   └── human_labels.csv # Decided and uncertain hand labels
+├── docs/
+│   ├── AUDIT_LOG.md    # Evidence record, newest entry last
+│   └── screenshots/    # run-overview.png, charts.png, agent-trace.png,
+│                       # comparison-grounded.png, model-lab.png
+├── tests/              # unittest-only suites
+├── requirements.txt    # Pinned third-party packages
+└── README.md           # This file
 ```
 
----
-
-## 🛠️ Tech Stack
-
-| Component | Technology |
-|-----------|------------|
-| **Agent Framework** | LangGraph (Stateful Cyclic Graphs) |
-| **LLMs** | Ollama (Llama 3.1, Mistral), Gemini API |
-| **Vector Database** | Qdrant (Hybrid Search) |
-| **Embeddings** | Sentence-Transformers (all-MiniLM-L6-v2) |
-| **Backend** | Python 3.10+, FastAPI |
-| **Frontend** | Streamlit, Plotly |
-| **APIs** | DuckDuckGo, Wikipedia, Open-Meteo, Arxiv |
-| **Evaluation** | LLM-as-a-Judge, Semantic Similarity |
-
----
-
-## 📊 Evaluation Metrics
-
-| Metric | Description | Target |
-| :--- | :--- | :--- |
-| **Task Accuracy** | Percentage of correctly completed tasks | >85% |
-| **Abstention Rate** | % of times agent correctly refuses to answer | 15–25% (under high noise) |
-| **Hallucination Rate** | % of fabricated facts or tool calls | <10% |
-| **Tool Call Precision** | Accuracy of JSON schema adherence | >90% |
-| **Inference Latency** | Average response time (ms) | <3000ms |
-| **Noise Sensitivity Index** | Accuracy drop from 0% to 100% noise | <20% |
-
----
-
-## 🏆 Sample Results (Preliminary)
-
-| Model | Accuracy (No Noise) | Accuracy (High Noise) | Abstention Rate | Avg Latency |
-| :--- | :--- | :--- | :--- | :--- |
-| **Llama 3.2 (Local)** | 82% | 61% | 23% | 2.1s |
-| **Mistral (Local)** | 79% | 58% | 21% | 2.4s |
-| **Gemini 1.5 Flash** | 88% | 74% | 18% | 1.3s |
-
----
-
-## 👥 Team
-
-| Name | Role | Responsibilities |
-| :--- | :--- | :--- |
-| **A G Venkateswaran** | AI Core & Evaluation Lead | LangGraph Agent, RAG Pipeline, Perturbation Engine, LLM-as-a-Judge |
-| **Sudarshan** | Data, UI & Infrastructure Lead | Streamlit Dashboard, Mock Tools, Real API Integration, Benchmark Dataset |
-
----
-
-© 2026 NARADA Project Team. All rights reserved.
+Read `docs/AUDIT_LOG.md` from the newest entry backwards. Each entry states what was asked, which commands were run, the real output and test counts, what works, what is missing, what is unverified and which claims remain unproven. A number in this README is evidence-backed only when a stored run or an audit entry shows the matching command and output.
