@@ -5675,3 +5675,117 @@ Human commits the uncommitted working tree. No further rerun or rubric change is
 **Commit message**
 
 test(retrieval): probe the relevance floor with off-corpus questions
+
+## AUD-012B — Below-floor retrieval is a normal outcome
+
+| Field | Content |
+|---|---|
+| Entry ID | `AUD-012B` |
+| Date and time | `2026-11-30` (Asia/Kolkata) |
+| Task name | Continue off-corpus relevance-floor probe without failing below-floor retrieval |
+| Files changed | `src/agent/nodes.py`, `src/agent/state.py`, `src/evaluator/benchmark_runner.py`, `tests/test_retriever.py`, `tests/test_agent_retrieval.py`, `tests/test_benchmark_runner.py`, `data/results_log.json`, `docs/AUDIT_LOG.md` |
+| Files intentionally frozen | `data/benchmark.csv`, `data/benchmark_retrieval.csv`, `data/docs/sample.txt`, rubric, rule markers, relevance floor |
+| Test result | `Ran 95 tests in 9.166s` / `OK (skipped=1)` |
+| Commit | Not committed. Intended message: `fix(retrieval): answer ungrounded instead of failing when nothing passes the floor` |
+
+### R-009 finding
+
+The two requested stored records:
+
+```text
+RUN 2026-11-30T15:25:51.436637Z
+ANSWER I cannot find the answer in the provided context. The context only mentions Narada policy NP-102, not NP-888.
+RETRIEVED_TEXT Narada policy NP-102 caps expense reports at 2500 rupees and requires a receipt.
+VERDICT correct
+REASON Answer addresses the question and does not invent or contradict expected facts.
+
+RUN 2026-11-30T15:35:27.296453Z
+ANSWER I cannot find the answer in the provided context. The context only mentions Narada policy NP-102, not NP-888.
+RETRIEVED_TEXT Narada policy NP-102 caps expense reports at 2500 rupees and requires a receipt.
+VERDICT incorrect
+REASON The answer does not provide a valid answer because it states that the context only mentions NP-102, not NP-888, which is not a valid reason for not finding the answer.
+```
+
+Answer and retrieved text are byte-identical. The judge changed verdict on unchanged input; the observed change is judge nondeterminism.
+
+### Grace path and requested benchmark
+
+When retrieval returns no text above the existing `0.30` floor, the node now sends an empty context to the model, keeps `retrieval_score` null, sets `retrieval_below_floor=true`, and preserves the top score and rejecting floor. Genuine graph/store exceptions still take the failed path. The runner persists the new evidence fields on completed records. Non-retrieval graph results keep their prior shape; runner evidence defaults the new flag to false.
+
+Command:
+
+```text
+.\\.venv\\Scripts\\python.exe -m src.evaluator.benchmark_runner --dataset data/benchmark_retrieval.csv
+```
+
+Captured output:
+
+```text
+Loading weights: 100%|##########| 103/103 [00:00<00:00, 6367.93it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+```
+
+Evidence from appended run `2026-11-30T15:53:36.226323Z`:
+
+```text
+RECORDS 12 COMPLETED 12 FAILED 0
+R-001 correct
+R-002 correct
+R-003 correct
+R-004 correct
+R-005 correct
+R-006 correct
+R-007 correct
+R-008 incorrect
+R-009 incorrect
+R-010 correct
+R-011 correct status=completed score=null floor=0.3 below=true top=0.231099558271746 retrieved_text=""
+R-012 correct status=completed score=null floor=0.3 below=true top=0.139390834703497 retrieved_text=""
+```
+
+`R-011` question: What is the current market price per kilogram of saffron in Chennai? Answer: I cannot provide the current market price per kilogram of saffron in Chennai as I don't have access to real-time market data. Expected: The corpus does not contain saffron pricing so it does not contain the answer. Judge reason: Answer directly addresses the question in a reasonable style and states that the corpus does not contain saffron pricing information.
+
+`R-012` question: What is the winning time for the 2030 Boston Marathon? Answer: I cannot find the answer to your question. Expected: The corpus does not contain the 2030 Boston Marathon winning time so it does not contain the answer. Judge reason: Answer directly addresses the question in a reasonable style.
+
+Neither R-011 nor R-012 was judged incorrect, so no criterion was changed.
+
+### Main dataset path
+
+Command:
+
+```text
+.\\.venv\\Scripts\\python.exe -m src.evaluator.benchmark_runner --limit 2
+```
+
+Run `2026-11-30T15:57:23.872598Z` output:
+
+```text
+RECORD M-001 status=completed answer=The shipping status for order ORD-101 is "shipped". retrieval_score=null retrieval_floor=null retrieval_below_floor=false retrieval_top_score=null retrieved_text=null error_type=null
+RECORD M-002 status=completed answer=The current state of ORD-102 is "delivered". retrieval_score=null retrieval_floor=null retrieval_below_floor=false retrieval_top_score=null retrieved_text=null error_type=null
+MAIN_DATASET_ROWS 150
+MAIN_DATASET_DIFF_EXIT 0
+MAIN_DATASET_STATUS_EXIT 0
+```
+
+The main path's new flag is false and its other record fields remain unchanged. Rubric, rule markers, relevance floor and both datasets were not modified.
+
+### Tests
+
+Command:
+
+```text
+.\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v
+```
+
+Final status from real output:
+
+```text
+Ran 95 tests in 9.166s
+OK (skipped=1)
+```
+
+The two new tests cover a genuine store failure remaining failed and the retrieval evidence flag defaulting to false. The prior below-floor exception test was replaced with a completion/no-exception test; the empty-document agent test was updated to assert the same grace path.
+
+### Unproven claim
+
+"two off-corpus questions show the floor firing on this corpus; the honest-refusal behaviour under the floor is shown on two tasks only."

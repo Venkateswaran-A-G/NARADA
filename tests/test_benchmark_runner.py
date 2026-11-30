@@ -259,6 +259,10 @@ class TestBenchmarkRunner(unittest.TestCase):
             self.assertIsNone(record["retrieval_score"])
             self.assertNotEqual(record["retrieval_score"], 0.0)
             self.assertIsNone(record["retrieval_floor"])
+            self.assertFalse(record["retrieval_below_floor"])
+            self.assertIsNone(record["retrieval_top_score"])
+            self.assertEqual(record["answer"], "Paris")
+            self.assertIsNone(record["error_type"])
 
     def test_retrieval_records_float_score_and_floor(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

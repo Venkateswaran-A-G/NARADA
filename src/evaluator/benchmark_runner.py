@@ -227,13 +227,15 @@ def _as_optional_float(value: Any) -> float | None:
 def _extract_retrieval_evidence(
     state: Any,
     use_retrieval: bool,
-) -> tuple[float | None, float | None]:
-    """Return score and floor from graph state when retrieval ran; otherwise nulls."""
+) -> tuple[float | None, float | None, bool, float | None]:
+    """Return score, floor, below-floor flag and top score from graph state."""
     if not use_retrieval or not isinstance(state, Mapping):
-        return None, None
+        return None, None, False, None
     return (
         _as_optional_float(state.get("retrieval_score")),
         _as_optional_float(state.get("retrieval_floor")),
+        bool(state.get("retrieval_below_floor", False)),
+        _as_optional_float(state.get("retrieval_top_score")),
     )
 
 
@@ -331,8 +333,8 @@ def _run_single_task_raw(
         duration_seconds = time.perf_counter() - start_time
         model_name = _extract_model_name(state)
         has_answer, answer = _extract_answer(state)
-        retrieval_score, retrieval_floor = _extract_retrieval_evidence(
-            state, use_retrieval
+        retrieval_score, retrieval_floor, retrieval_below_floor, retrieval_top_score = (
+            _extract_retrieval_evidence(state, use_retrieval)
         )
         retrieved_text, retrieved_text_truncated = _extract_retrieved_text(
             state, use_retrieval
@@ -355,6 +357,8 @@ def _run_single_task_raw(
                 "duration_seconds": duration_seconds,
                 "retrieval_score": retrieval_score,
                 "retrieval_floor": retrieval_floor,
+                "retrieval_below_floor": retrieval_below_floor,
+                "retrieval_top_score": retrieval_top_score,
                 "retrieved_text": retrieved_text,
                 "retrieved_text_truncated": retrieved_text_truncated,
                 "tool_events": tool_events,
@@ -377,6 +381,8 @@ def _run_single_task_raw(
             "duration_seconds": duration_seconds,
             "retrieval_score": retrieval_score,
             "retrieval_floor": retrieval_floor,
+            "retrieval_below_floor": retrieval_below_floor,
+            "retrieval_top_score": retrieval_top_score,
             "retrieved_text": retrieved_text,
             "retrieved_text_truncated": retrieved_text_truncated,
             "tool_events": tool_events,

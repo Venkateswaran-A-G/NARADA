@@ -43,11 +43,18 @@ def _result(
     retrieved_text,
     tool_events=None,
     tool_error=None,
+    retrieval_below_floor=False,
+    retrieval_top_score=None,
 ):
-    result = {"answer": answer, "model_name": model_name}
+    result = {
+        "answer": answer,
+        "model_name": model_name,
+    }
     if use_retrieval:
         result["retrieval_score"] = retrieval_score
         result["retrieval_floor"] = retrieval_floor
+        result["retrieval_below_floor"] = bool(retrieval_below_floor)
+        result["retrieval_top_score"] = retrieval_top_score
         result["retrieved_text"] = retrieved_text
     result["tool_events"] = [] if tool_events is None else tool_events
     if tool_error is not None:
@@ -65,18 +72,29 @@ def ask_llm(state: State):
     retrieval_score = None
     retrieval_floor = None
     retrieved_text = None
+    retrieval_below_floor = False
+    retrieval_top_score = None
     if use_retrieval:
         retrieved_text, retrieval_score = retrieve_text_with_score(question, document_path=document_path)
         retrieval_floor = RELEVANCE_SCORE_THRESHOLD
+        retrieval_top_score = retrieval_score
         if not retrieved_text or not retrieved_text.strip():
-            raise ValueError("No text was retrieved from the document. This is a retrieval failure, not a model answer.")
-
-        model_input = (
-            f"Use only the following context to answer the question. "
-            f"If the answer is not contained in the context, state that you cannot find the answer.\n\n"
-            f"Context:\n{retrieved_text}\n\n"
-            f"Question: {question}"
-        )
+            retrieval_below_floor = True
+            retrieved_text = ""
+            retrieval_score = None
+            model_input = (
+                "No retrieved context met the relevance floor. Use only the empty context below. "
+                "If the answer is not contained in the context, state that you cannot find the answer.\n\n"
+                f"Context:\n{retrieved_text}\n\n"
+                f"Question: {question}"
+            )
+        else:
+            model_input = (
+                f"Use only the following context to answer the question. "
+                f"If the answer is not contained in the context, state that you cannot find the answer.\n\n"
+                f"Context:\n{retrieved_text}\n\n"
+                f"Question: {question}"
+            )
 
     model = create_candidate_model(model_name)
     if use_tools:
@@ -92,6 +110,8 @@ def ask_llm(state: State):
             retrieval_score,
             retrieval_floor,
             retrieved_text,
+            retrieval_below_floor=retrieval_below_floor,
+            retrieval_top_score=retrieval_top_score,
         )
 
     tool_events = []
@@ -117,6 +137,8 @@ def ask_llm(state: State):
                     retrieved_text,
                     tool_events,
                     error,
+                    retrieval_below_floor=retrieval_below_floor,
+                    retrieval_top_score=retrieval_top_score,
                 )
 
             missing = _missing_required_arguments(TOOL_REGISTRY[name], arguments)
@@ -156,6 +178,8 @@ def ask_llm(state: State):
                 retrieved_text,
                 tool_events,
                 error,
+                retrieval_below_floor=retrieval_below_floor,
+                retrieval_top_score=retrieval_top_score,
             )
 
         messages.extend(tool_messages)
@@ -170,6 +194,8 @@ def ask_llm(state: State):
                 retrieval_floor,
                 retrieved_text,
                 tool_events,
+                retrieval_below_floor=retrieval_below_floor,
+                retrieval_top_score=retrieval_top_score,
             )
 
     error = "error: tool loop limit reached"
@@ -182,4 +208,6 @@ def ask_llm(state: State):
         retrieved_text,
         tool_events,
         error,
+        retrieval_below_floor=retrieval_below_floor,
+        retrieval_top_score=retrieval_top_score,
     )

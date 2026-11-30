@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from src.agent import nodes
+from src.evaluator import benchmark_runner
 from src.retrieval.retriever import (
     RELEVANCE_SCORE_THRESHOLD,
     retrieve_text,
@@ -61,18 +62,43 @@ class TestRetriever(unittest.TestCase):
         self.assertGreaterEqual(score, 0.0)
         self.assertLessEqual(score, 1.0)
 
-    def test_below_floor_in_agent_raises_retrieval_failure_without_invoking_model(self):
+    def test_below_floor_retrieval_completes_with_flag_and_no_exception(self):
         question = "Which tool stores vectors and finds similar information?"
         mock_model = unittest.mock.MagicMock()
+        mock_model.invoke.return_value.content = "I cannot find the answer in the provided context."
 
         with unittest.mock.patch.object(nodes, "retrieve_text_with_score", return_value=("", None)) as mock_retrieve, \
              unittest.mock.patch.object(nodes, "create_candidate_model", return_value=mock_model):
-            with self.assertRaises(ValueError) as ctx:
-                nodes.ask_llm({"question": question, "use_retrieval": True})
+            result = nodes.ask_llm({"question": question, "use_retrieval": True})
 
-            self.assertIn("No text was retrieved", str(ctx.exception))
-            self.assertEqual(mock_model.invoke.call_count, 0)
+            self.assertEqual(result["answer"], "I cannot find the answer in the provided context.")
+            self.assertTrue(result["retrieval_below_floor"])
+            self.assertIsNone(result["retrieval_score"])
+            self.assertEqual(result["retrieved_text"], "")
+            self.assertEqual(mock_model.invoke.call_count, 1)
             self.assertEqual(mock_retrieve.call_count, 1)
+
+    def test_retrieval_store_failure_remains_a_failed_task(self):
+        task = {
+            "task_id": "R-FAULT",
+            "question": "Question?",
+            "use_retrieval": True,
+        }
+
+        class FailingGraph:
+            def invoke(self, payload):
+                raise ConnectionError("vector store unreachable")
+
+        record = benchmark_runner.run_single_task(task, graph_obj=FailingGraph())
+        self.assertEqual(record["status"], "failed")
+        self.assertEqual(record["error_type"], "ConnectionError")
+        self.assertEqual(record["error_message"], "vector store unreachable")
+
+    def test_retrieval_evidence_extraction_defaults_below_floor_false(self):
+        self.assertEqual(
+            benchmark_runner._extract_retrieval_evidence({"answer": "ok"}, True),
+            (None, None, False, None),
+        )
 
     def test_below_floor_off_corpus_tasks_have_no_retrieved_text(self):
         retrieval_csv = Path(__file__).resolve().parents[1] / "data" / "benchmark_retrieval.csv"
