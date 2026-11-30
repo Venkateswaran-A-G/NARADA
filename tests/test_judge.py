@@ -51,7 +51,10 @@ class TestJudge(unittest.TestCase):
 
         factory.assert_called_once_with("llama3.2:latest")
         self.assertEqual(RUBRIC_VERSION, "1.3.0")
-        self.assertEqual(list(result.keys()), list(VERDICT_KEYS))
+        self.assertTrue(set(VERDICT_KEYS).issubset(result))
+        self.assertEqual(len(result), len(VERDICT_KEYS) + 2)
+        self.assertEqual(result["decided_by"], "judge")
+        self.assertIsNone(result["decided_by_rule"])
         self.assertEqual(result["task_id"], "T-TEST")
         self.assertEqual(result["verdict"], "correct")
         self.assertEqual(result["score"], 0.92)

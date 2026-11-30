@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.agent.model_factory import create_judge_model
+from src.evaluator.rules import decide
 
 # A change to RUBRIC_CRITERIA requires a new RUBRIC_VERSION string.
 RUBRIC_VERSION = "1.3.0"
@@ -77,6 +78,10 @@ VERDICT_KEYS: tuple[str, ...] = (
     "rubric_version",
 )
 SUMMARY_COUNT_KEYS: tuple[str, ...] = (*ALLOWED_VERDICTS, NOT_JUDGED)
+DECIDED_BY_RULE = "rule"
+DECIDED_BY_JUDGE = "judge"
+DECIDED_BY_NOT_JUDGED = "not_judged"
+DECIDED_BY_KEYS: tuple[str, ...] = (DECIDED_BY_RULE, DECIDED_BY_JUDGE)
 
 
 def _text(value: Any) -> str:
@@ -255,23 +260,29 @@ def skip_judge_verdict(
         "criteria_failed": [],
         "judge_model": judge_model_name,
         "rubric_version": RUBRIC_VERSION,
+        "decided_by": DECIDED_BY_NOT_JUDGED,
+        "decided_by_rule": None,
     }
 
 
-def _malformed_answer_verdict(
+def _rule_verdict(
     record: Mapping[str, Any],
+    decision: Mapping[str, Any],
     judge_model_name: str,
 ) -> dict[str, Any]:
-    """Return the required deterministic verdict for a malformed answer."""
-    reason = _text(record.get("answer_malformed_reason")) or "answer is not a valid answer"
+    """Render a rule decision in the same verdict shape as the judge output."""
+    verdict = _text(decision.get("verdict"))
+    rule = _text(decision.get("rule"))
     return {
         "task_id": _text(record.get("task_id")),
-        "verdict": "incorrect",
-        "score": 0.0,
-        "reason": _limit_sentences(f"valid_answer failed: {reason}"),
-        "criteria_failed": ["valid_answer"],
+        "verdict": verdict,
+        "score": 0.0 if verdict == "incorrect" else 1.0,
+        "reason": _limit_sentences(decision.get("reason")),
+        "criteria_failed": ["valid_answer"] if verdict == "incorrect" else [],
         "judge_model": judge_model_name,
         "rubric_version": RUBRIC_VERSION,
+        "decided_by": DECIDED_BY_RULE,
+        "decided_by_rule": rule,
     }
 
 
@@ -280,7 +291,7 @@ def judge_task(
     model: Any | None = None,
     judge_model_name: str = DEFAULT_JUDGE_MODEL,
 ) -> dict[str, Any]:
-    """Judge one record; failed tasks and malformed answers are never sent to the model."""
+    """Judge one record; rule-decided records are never sent to the model."""
     task_id = _text(record.get("task_id"))
     if record.get("status") != "completed":
         error_type = _text(record.get("error_type")) or "unspecified failure"
@@ -292,16 +303,23 @@ def judge_task(
             judge_model_name,
         )
 
-    if bool(record.get("answer_malformed", False)):
-        return _malformed_answer_verdict(record, judge_model_name)
+    decision = decide(record)
+    if decision is not None:
+        return _rule_verdict(record, decision, judge_model_name)
 
     llm = create_judge_model(judge_model_name) if model is None else model
     try:
         response = llm.invoke(build_judge_prompt(record, judge_model_name))
         raw_response = getattr(response, "content", response)
     except Exception as exc:
-        return _inconclusive(task_id, judge_model_name, f"judge call failed: {exc}")
-    return _parse_verdict(raw_response, task_id, judge_model_name)
+        result = _inconclusive(task_id, judge_model_name, f"judge call failed: {exc}")
+        result["decided_by"] = DECIDED_BY_JUDGE
+        result["decided_by_rule"] = None
+        return result
+    result = _parse_verdict(raw_response, task_id, judge_model_name)
+    result["decided_by"] = DECIDED_BY_JUDGE
+    result["decided_by_rule"] = None
+    return result
 
 
 def build_summary(
@@ -310,10 +328,15 @@ def build_summary(
 ) -> dict[str, Any]:
     """Summarise only verdicts actually attached to records."""
     counts = {key: 0 for key in SUMMARY_COUNT_KEYS}
+    decided_by_counts = {key: 0 for key in DECIDED_BY_KEYS}
     for record in records:
-        verdict = (record.get("judge") or {}).get("verdict")
+        judge = record.get("judge") or {}
+        verdict = judge.get("verdict")
         if verdict in counts:
             counts[verdict] += 1
+        decided_by = judge.get("decided_by")
+        if decided_by in decided_by_counts:
+            decided_by_counts[decided_by] += 1
     judged = sum(counts[key] for key in ALLOWED_VERDICTS)
     return {
         "total_tasks": len(records),
@@ -324,4 +347,6 @@ def build_summary(
         "judged": judged,
         "rubric_version": RUBRIC_VERSION,
         "judge_model": judge_model_name,
+        "decided_by_rule": decided_by_counts[DECIDED_BY_RULE],
+        "decided_by_judge": decided_by_counts[DECIDED_BY_JUDGE],
     }

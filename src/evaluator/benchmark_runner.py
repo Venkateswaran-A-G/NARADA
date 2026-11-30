@@ -272,6 +272,17 @@ def _derive_use_tools(task: dict[str, Any]) -> bool:
     return bool(str(raw_tool_required).strip())
 
 
+def _attach_judge_result(
+    record: dict[str, Any],
+    verdict: dict[str, Any],
+) -> dict[str, Any]:
+    """Attach a verdict and its provenance to one stored record."""
+    record["judge"] = verdict
+    record["decided_by"] = verdict.get("decided_by")
+    record["decided_by_rule"] = verdict.get("decided_by_rule")
+    return record
+
+
 def _resolve_run_model_name(records: list[dict[str, Any]]) -> str:
     """Derive run-level model_name strictly from records without guessing from env vars."""
     distinct_models = {
@@ -457,17 +468,18 @@ def run_benchmark(
 
     for record in records:
         if judge_enabled:
-            record["judge"] = judge_task(
+            verdict = judge_task(
                 record,
                 model=judge_model_obj,
                 judge_model_name=judge_model_name,
             )
         else:
-            record["judge"] = skip_judge_verdict(
+            verdict = skip_judge_verdict(
                 record,
                 "Not judged: judging was not enabled for this runner call.",
                 judge_model_name,
             )
+        _attach_judge_result(record, verdict)
 
     summary = build_summary(records, judge_model_name)
     summary["judge_enabled"] = judge_enabled
@@ -519,17 +531,18 @@ def rejudge_run(
 
     for record in records:
         if judge_enabled:
-            record["judge"] = judge_task(
+            verdict = judge_task(
                 record,
                 model=judge_model_obj,
                 judge_model_name=judge_model_name,
             )
         else:
-            record["judge"] = skip_judge_verdict(
+            verdict = skip_judge_verdict(
                 record,
                 "Not judged: judging was not enabled for this re-judgement.",
                 judge_model_name,
             )
+        _attach_judge_result(record, verdict)
 
     summary = build_summary(records, judge_model_name)
     summary["judge_enabled"] = judge_enabled

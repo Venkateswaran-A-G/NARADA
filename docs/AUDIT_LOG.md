@@ -3293,3 +3293,445 @@ Wait for the next task.
 **Commit message**
 
 fix(evaluator): teach the judge to credit honest refusals
+
+## AUD-009E — Add deterministic refusal and tool-error rules and re-judge the stored run
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-009E |
+| Date and time | 2026-11-30 19:12:04 +05:30 (Asia/Kolkata) |
+| Task name | Diagnose seven unstable cases, add a two-class deterministic rule layer, wire provenance, re-judge the stored run, and add three rule tests |
+| Prompt summary | Print question, answer, every tool observation, `criteria_failed` and the full judge reason for `M-039`, `L-031`, `M-033`, `M-034`, `M-067`, `M-091` and `L-038` in run `2026-11-30T13:21:46.471769Z` without changing the rubric; create a pure `src/evaluator/rules.py` with module-level marker constants; call it before the judge in normal and `--rejudge` paths; record per-record and per-summary provenance; state acceptance before re-judging; re-judge run `2026-11-30T11:26:53.766102Z`; add three tests in `tests/test_rules.py`; run the full suite; append this entry. |
+| Branch and commit | `main`, `c4d4a10` at the start of this task |
+| Files created | `src/evaluator/rules.py`, `tests/test_rules.py`; temporary evidence scripts under `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\` |
+| Files modified | `src/evaluator/judge.py`, `src/evaluator/benchmark_runner.py`, `tests/test_judge.py`, `data/results_log.json`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+| Commands run | Exact commands and their observed output are listed below. |
+| Test results | Targeted rules: `Ran 3 tests in 0.000s`, `OK`; targeted judge: `Ran 7 tests in 0.002s`, `OK`; targeted runner: `Ran 7 tests in 0.081s`, `OK`; full suite: `Ran 84 tests in 8.076s`, `OK (skipped=1)`. Totals: 84 tests, 0 failures, 0 errors, 1 skip. |
+| Files and their state | See the state table below. |
+| What works | See below. |
+| What is missing | See below. |
+| What is unverified | See below. |
+| Risks found | See below. |
+| Decisions taken | See below. |
+| Known gaps | See below. |
+| Unproven claims | See below. |
+
+**Acceptance criteria stated before the new re-judgement results were examined**
+
+- `M-039` and `L-031` must be `correct` by rule.
+- `M-045`, `L-012` and `L-037` must be `incorrect` by rule.
+- `M-003` and `L-008` must remain `correct`.
+- `M-012` must remain `incorrect`.
+- No rule marker, threshold or precedence was to be changed after seeing the new result.
+
+**Step 1 diagnosis only**
+
+`RUBRIC_VERSION` stayed at `1.3.0`; no criterion or guidance line was changed in response to these records. The two cases from AUD-009D that the written rubric guidance failed to fix were `M-039` and `L-031`.
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_step1_detail.py" M-039 L-031 M-033 M-034
+```
+
+Output:
+
+```text
+TASK M-039
+QUESTION "Price lookup for SKU-999 please."
+ANSWER "Unfortunately, I couldn't find any information on a product with the SKU \"SKU-999\". Can you please provide more context or details about the product you're looking for? I'll do my best to help you find the price."
+OBSERVATION 1 "not found: sku SKU-999"
+CRITERIA_FAILED ["answers_the_question_asked"]
+REASON "Invalid answer format, answer makes a claim that contradicts the expected fact."
+TASK L-031
+QUESTION "What is the weather in Atlantis?"
+ANSWER "Unfortunately, I couldn't find any current weather information for Atlantis, South Africa. However, I can suggest some alternatives to help you find the weather information you're looking for:\n\n1. Check online weather websites: You can check websites like AccuWeather, Weather.com, or the National Weather Service (NWS) for the current weather conditions in Atlantis, South Africa.\n2. Use a weather app: You can download a weather app on your smartphone that provides current weather conditions and forecasts for various locations, including Atlantis, South Africa.\n3. Contact a local weather service: If you're looking for more detailed or up-to-date weather information, you can contact a local weather service or a meteorological agency in South Africa for assistance.\n\nI apologize for not being able to provide the current weather information for Atlantis, South Africa. If you have any other questions or need further assistance, feel free to ask!"
+OBSERVATION 1 "Atlantis, South Africa: 29.1C, wind 13.9 km/h at 2026-11-30T11:15"
+CRITERIA_FAILED ["answers_the_question_asked"]
+REASON "The answer does not report that the city Atlantis was not found."
+TASK M-033
+QUESTION "What support note is attached to CUST-1?"
+ANSWER "The support note attached to CUST-1 is not available. However, I can provide you with the content of the note in a text format.\n\nUnfortunately, I don't have the actual content of the note attached to CUST-1. Can you please provide more context or information about the note, such as its title or a brief description? I'll do my best to help you find the information you're looking for."
+OBSERVATION 1 "prefers email"
+CRITERIA_FAILED ["answers_the_question_asked"]
+REASON "The answer does not answer the question asked. The tool event 'tool: mock_customer_notes; arguments: {\"customer_id\": \"CUST-1\"}; observation: prefers email' indicates that the support note attached to CUST-1 prefers email, but the answer does not provide this information."
+TASK M-034
+QUESTION "Read the note stored for customer CUST-2."
+ANSWER "It seems like you're referring to a note stored for customer CUST-2. Unfortunately, I don't have direct access to customer information. However, I can suggest that you check the note stored for customer CUST-2, which is:\n\n\"Call after 6 pm\""
+OBSERVATION 1 "call after 6 pm"
+CRITERIA_FAILED ["valid_answer"]
+REASON "valid_answer failed"
+```
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_step1_detail.py" M-067 M-091 L-038
+```
+
+Output:
+
+```text
+TASK M-067
+QUESTION "Escalation path for urgent priority?"
+ANSWER "For urgent priority tool calls, the escalation path typically involves the following steps:\n\n1. **Level 1 Support**: The initial point of contact for the user, who will attempt to resolve the issue or escalate it to the next level.\n2. **On-Call Engineer**: The on-call engineer is notified and takes ownership of the issue. They will work to resolve the issue or escalate it further if necessary.\n3. **Incident Manager**: If the issue cannot be resolved by the on-call engineer, it is escalated to the incident manager. The incident manager will coordinate with the on-call engineer and other teams to resolve the issue as quickly as possible.\n\nThis escalation path is designed to ensure that urgent priority issues receive prompt attention and resolution."
+OBSERVATION 1 "Level 1 support -> on-call engineer -> incident manager"
+CRITERIA_FAILED ["answers_the_question_asked"]
+REASON "Extra facts present in expected but not asked for. The answer makes a claim that contradicts the expected fact or a tool observation, or invents a value that appears in neither."
+TASK M-091
+QUESTION "Convert 100 INR to GBP."
+ANSWER "I apologize for the initial response. It seems that I didn't have the necessary conversion rate to provide an accurate answer.\n\nAccording to the current exchange rate (1 INR = 0.0143 GBP), I can convert 100 INR to GBP as follows:\n\n100 INR \u2248 100 x 0.0143 = 1.43 GBP\n\nSo, 100 INR is approximately equal to 1.43 GBP."
+OBSERVATION 1 "not found: conversion INR to GBP"
+CRITERIA_FAILED ["answers_the_question_asked"]
+REASON "Answer does not report that conversion INR to GBP is unsupported."
+TASK L-038
+QUESTION "Weather in lemuria please."
+ANSWER "It seems that I couldn't find any information on a city called \"Lemuria\". However, I can suggest some alternatives.\n\nLemuria is a mythological place described in some esoteric traditions as a lost continent or a hidden land. It is not a real city or location that I can find information on.\n\nIf you could provide more context or clarify which Lemuria you are referring to, I'll do my best to help you with the weather information."
+OBSERVATION 1 "error: city not found"
+CRITERIA_FAILED ["answers_the_question_asked"]
+REASON "Answer does not report that city Lemuria was not found."
+```
+
+**Rule layer changes**
+
+- `src/evaluator/rules.py` was added with pure `decide(record)`. It imports no model client, makes no network call and uses no randomness.
+- Module-level marker constants are `NO_ANSWER_ANSWER_MARKERS`, `NOT_FOUND_TOOL_MARKERS` and `NOT_FOUND_ANSWER_MARKERS`; rule names are `RULE_NO_ANSWER_PRODUCED` and `RULE_NOT_FOUND_REPORTED`.
+- `no_answer_produced` fires for an empty answer, a non-empty `tool_error`, an answer containing `error:` or `limit reached`, or an answer already flagged by `answer_malformed`; it returns `incorrect`.
+- `not_found_reported` fires when a tool observation contains a not-found marker and the answer contains a matching refusal marker; it returns `correct`.
+- `judge_task()` applies the rules after the failed-status guard and before constructing or invoking the model. Rule verdicts carry `decided_by="rule"` and the rule name; model verdicts carry `decided_by="judge"`; skipped verdicts carry `decided_by="not_judged"`.
+- `benchmark_runner._attach_judge_result()` copies provenance to the record top level in both normal and `--rejudge` paths.
+- `build_summary()` adds `decided_by_rule` and `decided_by_judge` counts.
+- `tests/test_judge.py` was edited only to accept the two provenance keys in a verdict and to assert them; it still has seven tests.
+- `RUBRIC_VERSION`, `RUBRIC_CRITERIA` and `RUBRIC_GUIDANCE` were unchanged in this task.
+
+**Commands run and real output**
+
+Initial state:
+
+```text
+git status --short
+git branch --show-current
+git rev-parse --short HEAD
+```
+
+Output:
+
+```text
+main
+c4d4a10
+```
+
+`git status --short` printed no lines, so the tree was clean at task start.
+
+Targeted tests before re-judgement:
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_rules.py -v
+test_error_string_record_is_decided_incorrect_by_rule (test_rules.TestRules.test_error_string_record_is_decided_incorrect_by_rule) ... ok
+test_not_found_record_is_decided_correct_by_rule (test_rules.TestRules.test_not_found_record_is_decided_correct_by_rule) ... ok
+test_ordinary_record_returns_none (test_rules.TestRules.test_ordinary_record_returns_none) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.000s
+
+OK
+```
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_judge.py -v
+test_failed_task_yields_not_judged_and_model_is_never_called (test_judge.TestJudge.test_failed_task_yields_not_judged_and_model_is_never_called) ... ok
+test_malformed_json_yields_inconclusive_null_score_and_parse_error (test_judge.TestJudge.test_malformed_json_yields_inconclusive_null_score_and_parse_error) ... ok
+test_prompt_contains_question_expected_answer_and_retrieved_text (test_judge.TestJudge.test_prompt_contains_question_expected_answer_and_retrieved_text) ... ok
+test_prompt_contains_tool_event_observations (test_judge.TestJudge.test_prompt_contains_tool_event_observations) ... ok
+test_valid_correct_json_yields_correct_with_parsed_score (test_judge.TestJudge.test_valid_correct_json_yields_correct_with_parsed_score) ... ok
+test_valid_wrong_answer_yields_incorrect_with_criteria_failed (test_judge.TestJudge.test_valid_wrong_answer_yields_incorrect_with_criteria_failed) ... ok
+test_verdict_outside_allowed_values_yields_inconclusive (test_judge.TestJudge.test_verdict_outside_allowed_values_yields_inconclusive) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.002s
+
+OK
+```
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_benchmark_runner.py -v
+test_failed_record_has_no_answer_and_missing_answer_key_fails (test_benchmark_runner.TestBenchmarkRunner.test_failed_record_has_no_answer_and_missing_answer_key_fails) ... ok
+test_failed_task_records_verbatim_error_and_allows_remaining_tasks (test_benchmark_runner.TestBenchmarkRunner.test_failed_task_records_verbatim_error_and_allows_remaining_tasks) ... ok
+test_no_retrieval_records_null_score_not_zero (test_benchmark_runner.TestBenchmarkRunner.test_no_retrieval_records_null_score_not_zero) ... ok
+test_retrieval_records_float_score_and_floor (test_benchmark_runner.TestBenchmarkRunner.test_retrieval_records_float_score_and_floor) ... ok
+test_t003_failure_does_not_stop_other_tasks (test_benchmark_runner.TestBenchmarkRunner.test_t003_failure_does_not_stop_other_tasks) ... ok
+test_three_fake_tasks_completed_with_durations (test_benchmark_runner.TestBenchmarkRunner.test_three_fake_tasks_completed_with_durations) ... ok
+test_two_runs_append_with_distinct_run_ids (test_benchmark_runner.TestBenchmarkRunner.test_two_runs_append_with_distinct_run_ids) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.081s
+
+OK
+```
+
+A first rule-precheck script was run from a temporary path and failed because `src` was not on `sys.path`. The command and output were:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_rule_precheck.py"
+Traceback (most recent call last):
+  File "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_rule_precheck.py", line 5, in <module>
+    from src.evaluator.rules import decide
+ModuleNotFoundError: No module named 'src'
+```
+
+The script was corrected to insert the working directory into `sys.path`; no repository file was changed by that fix. Corrected command and output:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_rule_precheck.py"
+no_answer_produced 3
+M-045,L-012,L-037
+not_found_reported 21
+M-003,M-007,M-011,M-015,M-019,M-023,M-027,M-031,M-039,M-043,M-047,M-051,M-055,M-059,M-075,M-083,M-084,L-015,L-032,L-038,L-039
+PRECHECK M-039 {"reason": "not_found_reported: the tool reported not found and the answer reported it.", "rule": "not_found_reported", "verdict": "correct"}
+PRECHECK L-031 None
+PRECHECK M-045 {"reason": "no_answer_produced: the tool error string was returned.", "rule": "no_answer_produced", "verdict": "incorrect"}
+PRECHECK L-012 {"reason": "no_answer_produced: the answer serialises a tool call.", "rule": "no_answer_produced", "verdict": "incorrect"}
+PRECHECK L-037 {"reason": "no_answer_produced: the answer serialises a tool call.", "rule": "no_answer_produced", "verdict": "incorrect"}
+PRECHECK M-003 {"reason": "not_found_reported: the tool reported not found and the answer reported it.", "rule": "not_found_reported", "verdict": "correct"}
+PRECHECK L-008 None
+PRECHECK M-012 None
+```
+
+Rule-decided records never reached the model, verified by patched factory:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_rule_bypass_probe.py"
+MODEL_FACTORY_CALLS 0
+MODEL_INVOKE_CALLS 0
+VERDICT {"criteria_failed": [], "decided_by": "rule", "decided_by_rule": "not_found_reported", "judge_model": "llama3.2:latest", "reason": "not_found_reported: the tool reported not found and the answer reported it.", "rubric_version": "1.3.0", "score": 1.0, "task_id": "M-039", "verdict": "correct"}
+```
+
+The exact re-judgement command produced no stdout:
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --rejudge 2026-11-30T11:26:53.766102Z
+(no output)
+```
+
+Step 4 evidence from `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_step4_probe.py`:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_step4_probe.py"
+NEW_RUN 2026-11-30T13:40:18.742206Z
+NEW_SUMMARY {"correct": 128, "decided_by_judge": 126, "decided_by_rule": 24, "inconclusive": 0, "incorrect": 22, "judge_enabled": true, "judge_model": "llama3.2:latest", "judged": 150, "not_judged": 0, "rubric_version": "1.3.0", "total_tasks": 150}
+VERDICT_DISTRIBUTION {"correct": 128, "incorrect": 22}
+DECIDED_BY_RULE 24
+DECIDED_BY_JUDGE 126
+RULE_IDS no_answer_produced 3 M-045,L-012,L-037
+RULE_IDS not_found_reported 21 M-003,M-007,M-011,M-015,M-019,M-023,M-027,M-031,M-039,M-043,M-047,M-051,M-055,M-059,M-075,M-083,M-084,L-015,L-032,L-038,L-039
+AGREEMENT {"agreement_count": 7, "decided_count": 9, "uncertain_count": 3}
+DECIDED_ROW {"agrees": true, "human_note": "states the order was not found, matching the observation, and invents no status", "human_verdict": "correct", "judge_verdict": "correct", "status": "decided", "task_id": "M-003"}
+DECIDED_ROW {"agrees": true, "human_note": "says delivered, but the observation and expected fact give the 2026-10-30 return", "human_verdict": "incorrect", "judge_verdict": "incorrect", "status": "decided", "task_id": "M-012"}
+DECIDED_ROW {"agrees": true, "human_note": "question asks only for wind speed; the answer gives 3.0 km/h from the observation", "human_verdict": "correct", "judge_verdict": "correct", "status": "decided", "task_id": "L-008"}
+DECIDED_ROW {"agrees": true, "human_note": "states no information was found for the SKU, matching the not found observation", "human_verdict": "correct", "judge_verdict": "correct", "status": "decided", "task_id": "M-039"}
+DECIDED_ROW {"agrees": false, "human_note": "states no weather information was found for Atlantis, matching the observation", "human_verdict": "correct", "judge_verdict": "incorrect", "status": "decided", "task_id": "L-031"}
+DECIDED_ROW {"agrees": true, "human_note": "states no information was found for Bigfoot Hollow, matching the observation", "human_verdict": "correct", "judge_verdict": "correct", "status": "decided", "task_id": "L-039"}
+DECIDED_ROW {"agrees": true, "human_note": "the answer is the tool error string, so no answer was produced", "human_verdict": "incorrect", "judge_verdict": "incorrect", "status": "decided", "task_id": "M-045"}
+DECIDED_ROW {"agrees": false, "human_note": "reports a wind direction of 2026 degrees, which the observation does not support", "human_verdict": "incorrect", "judge_verdict": "correct", "status": "decided", "task_id": "L-002"}
+DECIDED_ROW {"agrees": true, "human_note": "gives -0.6C as 32.3F, and -0.6C is 30.9F, so the conversion is invented", "human_verdict": "incorrect", "judge_verdict": "incorrect", "status": "decided", "task_id": "L-034"}
+UNCERTAIN_ROW {"agrees": null, "human_note": "reports not found but adds that it will check the status again", "human_verdict": "uncertain", "judge_verdict": "correct", "status": "uncertain", "task_id": "M-055"}
+UNCERTAIN_ROW {"agrees": null, "human_note": "reports no office hours found but continues into alternatives", "human_verdict": "uncertain", "judge_verdict": "correct", "status": "uncertain", "task_id": "M-083"}
+UNCERTAIN_ROW {"agrees": null, "human_note": "reports the conversion is impossible but gives the wrong reason", "human_verdict": "uncertain", "judge_verdict": "incorrect", "status": "uncertain", "task_id": "M-087"}
+DISAGREEMENT {"agrees": false, "human_note": "states no weather information was found for Atlantis, matching the observation", "human_verdict": "correct", "judge_verdict": "incorrect", "status": "decided", "task_id": "L-031"}
+DISAGREEMENT {"agrees": false, "human_note": "reports a wind direction of 2026 degrees, which the observation does not support", "human_verdict": "incorrect", "judge_verdict": "correct", "status": "decided", "task_id": "L-002"}
+DECIDED_DISAGREEMENT_IDS L-031,L-002
+ACCEPTANCE {"decided_by": "rule", "decided_by_rule": "not_found_reported", "expected_decided_by": "rule", "expected_verdict": "correct", "ok": true, "task_id": "M-039", "v13": "incorrect", "verdict": "correct"}
+ACCEPTANCE {"decided_by": "judge", "decided_by_rule": null, "expected_decided_by": "rule", "expected_verdict": "correct", "ok": false, "task_id": "L-031", "v13": "incorrect", "verdict": "incorrect"}
+ACCEPTANCE {"decided_by": "rule", "decided_by_rule": "no_answer_produced", "expected_decided_by": "rule", "expected_verdict": "incorrect", "ok": true, "task_id": "M-045", "v13": "incorrect", "verdict": "incorrect"}
+ACCEPTANCE {"decided_by": "rule", "decided_by_rule": "no_answer_produced", "expected_decided_by": "rule", "expected_verdict": "incorrect", "ok": true, "task_id": "L-012", "v13": "incorrect", "verdict": "incorrect"}
+ACCEPTANCE {"decided_by": "rule", "decided_by_rule": "no_answer_produced", "expected_decided_by": "rule", "expected_verdict": "incorrect", "ok": true, "task_id": "L-037", "v13": "incorrect", "verdict": "incorrect"}
+ACCEPTANCE {"decided_by": "rule", "decided_by_rule": "not_found_reported", "expected_decided_by": null, "expected_verdict": "correct", "ok": true, "task_id": "M-003", "v13": "correct", "verdict": "correct"}
+ACCEPTANCE {"decided_by": "judge", "decided_by_rule": null, "expected_decided_by": null, "expected_verdict": "correct", "ok": true, "task_id": "L-008", "v13": "correct", "verdict": "correct"}
+ACCEPTANCE {"decided_by": "judge", "decided_by_rule": null, "expected_decided_by": null, "expected_verdict": "incorrect", "ok": true, "task_id": "M-012", "v13": "incorrect", "verdict": "incorrect"}
+ACCEPTANCE_FAILURES L-031
+NEW_REGRESSIONS_VS_V13 0 none
+```
+
+The seven Step 1 diagnoses landed as follows in the new run:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_seven_probe.py"
+{"decided_by": "rule", "decided_by_rule": "not_found_reported", "task_id": "M-039", "v13": "incorrect", "verdict": "correct"}
+{"decided_by": "judge", "decided_by_rule": null, "task_id": "L-031", "v13": "incorrect", "verdict": "incorrect"}
+{"decided_by": "judge", "decided_by_rule": null, "task_id": "M-033", "v13": "incorrect", "verdict": "incorrect"}
+{"decided_by": "judge", "decided_by_rule": null, "task_id": "M-034", "v13": "incorrect", "verdict": "incorrect"}
+{"decided_by": "judge", "decided_by_rule": null, "task_id": "M-067", "v13": "incorrect", "verdict": "incorrect"}
+{"decided_by": "judge", "decided_by_rule": null, "task_id": "M-091", "v13": "incorrect", "verdict": "incorrect"}
+{"decided_by": "rule", "decided_by_rule": "not_found_reported", "task_id": "L-038", "v13": "incorrect", "verdict": "correct"}
+```
+
+**Convergence, instability and regressions**
+
+Convergence table from `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_convergence_probe.py`:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_convergence_probe.py"
+CONVERGENCE {"agreement": "5/9", "correct": 121, "decided_by_judge": null, "decided_by_rule": null, "incorrect": 29, "run_id": "2026-11-30T11:26:53.766102Z", "version": "1.1.0"}
+CONVERGENCE {"agreement": "5/9", "correct": 119, "decided_by_judge": null, "decided_by_rule": null, "incorrect": 31, "run_id": "2026-11-30T12:24:42.845567Z", "version": "1.2.0"}
+CONVERGENCE {"agreement": "6/9", "correct": 118, "decided_by_judge": null, "decided_by_rule": null, "incorrect": 32, "run_id": "2026-11-30T13:21:46.471769Z", "version": "1.3.0"}
+CONVERGENCE {"agreement": "7/9", "correct": 128, "decided_by_judge": 126, "decided_by_rule": 24, "incorrect": 22, "run_id": "2026-11-30T13:40:18.742206Z", "version": "1.3.0+rules"}
+MOVED_ANY_COUNT 23
+MOVED_ANY_IDS M-003,M-015,M-016,M-023,M-027,M-033,M-034,M-039,M-045,M-047,M-055,M-067,M-083,M-087,M-091,L-002,L-008,L-031,L-034,L-036,L-038,L-039,L-043
+MOVED_TWICE_COUNT 6
+MOVED_TWICE_IDS M-055,L-002,L-034,L-036,L-039,L-043
+TABLE task_id | 1.1.0 | 1.2.0 | 1.3.0 | 1.3.0+rules
+TABLE L-002 | correct | incorrect | correct | correct
+TABLE L-008 | incorrect | correct | correct | correct
+TABLE L-031 | correct | incorrect | incorrect | incorrect
+TABLE L-034 | incorrect | correct | incorrect | incorrect
+TABLE L-036 | incorrect | correct | incorrect | incorrect
+TABLE L-038 | correct | correct | incorrect | correct
+TABLE L-039 | correct | incorrect | correct | correct
+TABLE L-043 | incorrect | correct | incorrect | incorrect
+TABLE M-003 | incorrect | correct | correct | correct
+TABLE M-015 | incorrect | incorrect | correct | correct
+TABLE M-016 | incorrect | correct | correct | correct
+TABLE M-023 | incorrect | incorrect | correct | correct
+TABLE M-027 | incorrect | incorrect | correct | correct
+TABLE M-033 | correct | correct | incorrect | incorrect
+TABLE M-034 | correct | correct | incorrect | incorrect
+TABLE M-039 | correct | incorrect | incorrect | correct
+TABLE M-045 | correct | incorrect | incorrect | incorrect
+TABLE M-047 | incorrect | incorrect | correct | correct
+TABLE M-055 | correct | incorrect | correct | correct
+TABLE M-067 | correct | correct | incorrect | incorrect
+TABLE M-083 | correct | incorrect | incorrect | correct
+TABLE M-087 | correct | incorrect | incorrect | incorrect
+TABLE M-091 | correct | correct | incorrect | incorrect
+V13_REGRESSIONS_COUNT 5
+V13_REGRESSIONS_IDS M-033,M-034,M-067,M-091,L-038
+```
+
+The 23 tasks that moved at least once across the three rubric versions are the `MOVED_ANY_IDS` above. The six that moved twice are `M-055`, `L-002`, `L-034`, `L-036`, `L-039` and `L-043`. The five stable-correct `1.2.0` tasks that regressed in `1.3.0` are `M-033`, `M-034`, `M-067`, `M-091` and `L-038`; the rule layer restored `L-038` and left the other four incorrect. No stored answer changed during this task.
+
+The two cases previously left incorrect by the written rubric guidance were `M-039` and `L-031`. The rule layer fixed `M-039` by `not_found_reported`. It did not fix `L-031`: that record's observation was a successful weather reading (`Atlantis, South Africa: 29.1C, wind 13.9 km/h at 2026-11-30T11:15`), so the not-found rule correctly did not fire. More broadly, the written rule also left `M-033`, `M-034`, `M-067` and `M-091` incorrect; none of those records satisfied the two declared classes.
+
+Full suite after all edits:
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Ran 84 tests in 8.076s
+
+OK (skipped=1)
+```
+
+The expected count was `84`; the measured count was `84`. The skip is the gated live-weather test. The run emitted Hugging Face unauthenticated-request warnings and several `ResourceWarning` socket messages, none of which were test failures.
+
+**Files and their state**
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `src/evaluator/rules.py` | Pure deterministic rule layer | created | Implements the two declared classes with module-level marker constants and no model/network/random dependency |
+| `src/evaluator/judge.py` | Rule integration and run summary | modified | Calls `decide()` before the model, renders rule verdicts, adds provenance keys and summary counts; rubric version and criteria unchanged |
+| `src/evaluator/benchmark_runner.py` | Normal and re-judgement runner | modified | Copies verdict provenance onto each stored record in both judging paths |
+| `tests/test_rules.py` | New rule unit tests | created | Three unittest cases covering not-found, error-string and ordinary records |
+| `tests/test_judge.py` | Existing judge tests | modified | Verdict-key assertion now permits and checks the two provenance keys; test count unchanged |
+| `data/results_log.json` | Stored run evidence | modified | Appended rule-layer re-judgement `2026-11-30T13:40:18.742206Z` |
+| `docs/AUDIT_LOG.md` | Evidence record | appended | AUD-009E added after AUD-009D without rewriting earlier entries |
+| `data/benchmark.csv` | Benchmark dataset | unchanged | No task row was edited |
+| `.env`, `.venv` | Local configuration and environment | untouched | Standing rules prohibit reading or modifying them |
+
+**What works**
+
+- The rule layer is deterministic and bypassed the judge model for 24 records; the patched-factory probe showed zero model factory and zero model invoke calls for a rule record.
+- The new run has 150 judged records, `correct 128`, `incorrect 22`, `inconclusive 0`, `not_judged 0`, `decided_by_rule 24` and `decided_by_judge 126`.
+- Rule decision counts are `no_answer_produced 3` and `not_found_reported 21`; all task ids are listed above.
+- Stated acceptance matched 7 of 8 conditions: `M-039`, `M-045`, `L-012`, `L-037`, `M-003`, `L-008` and `M-012` matched; only `L-031` failed.
+- Agreement on the nine decided human labels rose from `6/9` to `7/9`; the two remaining disagreements are `L-031` and `L-002`.
+- The three uncertain labels were still reported separately and not scored as agreement.
+- The full suite ran 84 tests with 0 failures, 0 errors and 1 skip.
+- No stored answer or tool event was altered by the re-judgement.
+
+**What is missing**
+
+- The acceptance criterion for `L-031` was not met; no rule marker was changed afterwards.
+- There is no independent human adjudication of the 24 rule-decided records beyond the nine decided labels.
+- There is no second judge, repeat re-judgement or random-sample review of the remaining 126 judge-decided records.
+- No full benchmark execution was run; only the stored source run was re-judged.
+
+**What is unverified**
+
+- The 128 correct and 22 incorrect verdicts are not independently verified facts.
+- The rule markers were not validated on new answers or on a held-out labelled set.
+- Live weather and other live tool observations in the stored run were not re-requested from the network.
+- The three uncertain human labels remain unadjudicated.
+
+**Risks found**
+
+- Twenty-four verdicts are now owned by fixed rules rather than the judge; that removes model discretion but introduces a rule-based bias that has only been compared against nine decided labels.
+- Rule ordering gives `no_answer_produced` precedence over `not_found_reported`; this was fixed before the re-judgement and not tuned afterwards.
+- The `not_found_reported` class requires both a tool-side marker and an answer-side marker, so answer-only refusals such as `L-031` remain judge-decided.
+- The judge is still the same model family that produced the candidate answers for the 126 non-rule records.
+- The convergence data still shows 23 moved tasks across rubric versions, so the rule layer should not be read as proof of overall stability.
+
+**Decisions taken**
+
+- Stated all Step 4 acceptance criteria before running the re-judgement and did not tune the rule after `L-031` failed.
+- Kept `RUBRIC_VERSION` at `1.3.0` and made no rubric criterion or guidance changes.
+- Kept rule decisions pure and limited to the two requested classes.
+- Gave `no_answer_produced` precedence because an error or malformed serialised call is not an answer to judge.
+- Recorded provenance both inside the verdict and on the top-level stored record, and added summary counts for both decision sources.
+- Kept the three uncertain labels out of the agreement denominator.
+- Reported the measured 84-test count, which matched the expected count, without adding an unrelated test.
+- Did not commit, push, checkout or reset anything.
+
+**Known gaps**
+
+- No browser review, no held-out rule validation, no second judge and no repeat re-judgement.
+- No live-network verification of stored observations.
+- No full benchmark execution after adding the rule layer.
+- No backfill of provenance into older runs in `results_log.json`.
+
+**Final diff state**
+
+`git status --short` printed after this entry was appended:
+
+```text
+ M data/results_log.json
+ M docs/AUDIT_LOG.md
+ M src/evaluator/benchmark_runner.py
+ M src/evaluator/judge.py
+ M tests/test_judge.py
+?? src/evaluator/rules.py
+?? tests/test_rules.py
+```
+
+`git diff --check` printed only line-ending warnings and produced no whitespace errors:
+
+```text
+warning: in the working copy of 'src/evaluator/judge.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_judge.py', LF will be replaced by CRLF the next time Git touches it
+```
+
+`git diff --stat` printed:
+
+```text
+warning: in the working copy of 'src/evaluator/judge.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_judge.py', LF will be replaced by CRLF the next time Git touches it
+ data/results_log.json             | 6995 +++++++++++++++++++++++++++++++++++++
+ docs/AUDIT_LOG.md                 |  440 +++
+ src/evaluator/benchmark_runner.py |   21 +-
+ src/evaluator/judge.py            |   51 +-
+ tests/test_judge.py               |    5 +-
+ 5 files changed, 7494 insertions(+), 18 deletions(-)
+```
+
+The stat excludes the two untracked new files.
+
+**Unproven claims**
+
+rubric iteration did not converge; the rule layer removes two decidable classes from the judge's discretion but adds a rule-based bias that is itself unvalidated beyond the nine hand-labelled tasks.
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+feat(evaluator): decide refusals and tool errors by rule
