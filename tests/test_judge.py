@@ -50,7 +50,7 @@ class TestJudge(unittest.TestCase):
             result = judge_task(_record())
 
         factory.assert_called_once_with("llama3.2:latest")
-        self.assertEqual(RUBRIC_VERSION, "1.2.0")
+        self.assertEqual(RUBRIC_VERSION, "1.3.0")
         self.assertEqual(list(result.keys()), list(VERDICT_KEYS))
         self.assertEqual(result["task_id"], "T-TEST")
         self.assertEqual(result["verdict"], "correct")
@@ -149,6 +149,8 @@ class TestJudge(unittest.TestCase):
             self.assertIn(expected_part, prompt)
         for criterion in judge.RUBRIC_CRITERIA:
             self.assertIn(criterion, prompt)
+        for rule in judge.RUBRIC_GUIDANCE:
+            self.assertIn(rule, prompt)
 
     def test_prompt_contains_tool_event_observations(self) -> None:
         record = _record(
@@ -182,7 +184,7 @@ class TestJudge(unittest.TestCase):
             result = judge_task(record)
 
         self.assertEqual(result["verdict"], "correct")
-        self.assertEqual(RUBRIC_VERSION, "1.2.0")
+        self.assertEqual(RUBRIC_VERSION, "1.3.0")
         self.assertEqual(len(seen_prompts), 1)
         prompt = seen_prompts[0]
         for expected_part in (

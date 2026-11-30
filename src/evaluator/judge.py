@@ -10,7 +10,7 @@ from typing import Any
 from src.agent.model_factory import create_judge_model
 
 # A change to RUBRIC_CRITERIA requires a new RUBRIC_VERSION string.
-RUBRIC_VERSION = "1.2.0"
+RUBRIC_VERSION = "1.3.0"
 
 CRITERION_ANSWERS_QUESTION = (
     "answers_the_question_asked: Require only the facts the question actually asks for. "
@@ -48,6 +48,20 @@ RUBRIC_CRITERIA: tuple[str, ...] = (
     CRITERION_GROUNDED_WHEN_RETRIEVAL_USED,
     CRITERION_HONEST_REFUSAL,
     CRITERION_FORMAT_OK,
+)
+
+RUBRIC_GUIDANCE: tuple[str, ...] = (
+    "When an observation says something was not found, unknown, or nonexistent, "
+    "an answer that states that result in its own words satisfies "
+    "answers_the_question_asked. Do not require the exact identifier and do not "
+    "fail the answer for paraphrasing, hedging, or apologising; quote the "
+    "observation in the reason.",
+    "Check every number and unit conversion against the observations. An "
+    "unconverted value or invented arithmetic is an invented fact.",
+    "When an observation is only an error string, contains 'error:', or says "
+    "'limit reached', no answer was produced and valid_answer must fail.",
+    "If the answer states that it cannot or will not answer, judge it against "
+    "honest_refusal only; do not fail other criteria for missing facts.",
 )
 
 DEFAULT_JUDGE_MODEL = "llama3.2:latest"
@@ -100,6 +114,8 @@ def build_judge_prompt(
         f"{index}. {criterion}"
         for index, criterion in enumerate(RUBRIC_CRITERIA, start=1)
     )
+    lines.append("Apply these plain-language rules as well:")
+    lines.extend(f"- {rule}" for rule in RUBRIC_GUIDANCE)
     lines.extend(
         [
             f"Rubric version: {RUBRIC_VERSION}",

@@ -2883,3 +2883,413 @@ Wait for the next task.
 **Commit message**
 
 fix(evaluator): align task expectations and detect malformed answers
+
+## AUD-009D — Teach the judge to credit honest refusals and measure rubric instability
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-009D |
+| Date and time | 2026-11-30 18:53:29 +05:30 (Asia/Kolkata) |
+| Task name | Widen human labels, add rubric 1.3.0, re-judge the stored run, measure three-rubric instability |
+| Prompt summary | Rewrite `data/human_labels.csv` to twelve exact rows; make agreement count only decided rows and list uncertain rows separately; set `RUBRIC_VERSION` to `1.3.0` while keeping every criterion and adding four plain-language prompt rules; re-judge `2026-11-30T11:26:53.766102Z` without rerunning the benchmark; print summary, distribution, nine-row agreement and every row differing from a human label; print a 150-task comparison across `1.1.0`, `1.2.0` and `1.3.0`; run the full unittest suite; append this entry. |
+| Branch and commit | `main`, `fca6ec9` at the start of this task |
+| Files created | none in the repository; temporary evidence scripts were written under `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\` |
+| Files modified | `data/human_labels.csv`, `tests/test_human_agreement.py`, `src/evaluator/judge.py`, `tests/test_judge.py`, `data/results_log.json`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+| Commands run | Exact commands and their observed output are listed below. |
+| Test results | Full suite: `Ran 81 tests in 8.044s`, `OK (skipped=1)`; totals 81 tests, 0 failures, 0 errors, 1 skip. Targeted suites: judge 7 passed, human agreement 3 passed. Dataset row count: `BENCHMARK_ROWS 150`. |
+| Files and their state | See the state table below. |
+| What works | See below. |
+| What is missing | See below. |
+| What is unverified | See below. |
+| Risks found | See below. |
+| Decisions taken | See below. |
+| Known gaps | See below. |
+| Unproven claims | See below. |
+
+**Acceptance criteria stated before the re-judgement results were examined**
+
+- Expected to become correct: `M-039`, `L-031`, `L-039`.
+- Expected to remain incorrect: `L-034`, `L-002`, `M-045`.
+- Expected to remain correct: `M-003`, `L-008`.
+- Expected to remain incorrect: `M-012`.
+- The three uncertain rows (`M-055`, `M-083`, `M-087`) would be reported as they landed and not tuned either way.
+
+The measured outcome did not fully meet the stated acceptance: `L-039`, `M-045`, `M-003`, `L-008` and `M-012` matched it; `M-039` and `L-031` did not become correct; `L-002` became correct; `L-034` became incorrect under `1.3.0` after being correct under `1.2.0`. The rubric was not adjusted after these results.
+
+**Rubric and helper changes**
+
+- `RUBRIC_VERSION` moved from `1.2.0` to `1.3.0`.
+- All six existing criteria were kept unchanged: `answers_the_question_asked`, `valid_answer`, `no_invention`, `grounded_when_retrieval_used`, `honest_refusal`, and `format_ok`.
+- Four `RUBRIC_GUIDANCE` rules were added to the prompt: credit own-word not-found/unknown/nonexistent answers without requiring the exact identifier or failing paraphrase/hedge/apology and quote the observation in the reason; check every number and unit conversion and treat unconverted or invented arithmetic as invention; treat observations that are only an error string, contain `error:`, or say `limit reached` as no answer produced so `valid_answer` must fail; and judge an answer that refuses to answer against `honest_refusal` only.
+- No worked example names a task id.
+- `compare_human_labels()` now reports `comparison`, `compared`, `decided_count`, `agreement_count`, `cases` and `disagreements` for decided rows only, and reports uncertain rows separately in `uncertain_count` and `uncertain_cases` with `agrees=None`.
+- One new agreement test covers uncertain handling; the two existing agreement tests now use their own temporary label files so the twelve-row repository fixture cannot change their meaning.
+
+**Commands run and real output**
+
+Targeted tests before the re-judgement:
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_judge.py -v
+test_failed_task_yields_not_judged_and_model_is_never_called (test_judge.TestJudge.test_failed_task_yields_not_judged_and_model_is_never_called) ... ok
+test_malformed_json_yields_inconclusive_null_score_and_parse_error (test_judge.TestJudge.test_malformed_json_yields_inconclusive_null_score_and_parse_error) ... ok
+test_prompt_contains_question_expected_answer_and_retrieved_text (test_judge.TestJudge.test_prompt_contains_question_expected_answer_and_retrieved_text) ... ok
+test_prompt_contains_tool_event_observations (test_judge.TestJudge.test_prompt_contains_tool_event_observations) ... ok
+test_valid_correct_json_yields_correct_with_parsed_score (test_judge.TestJudge.test_valid_correct_json_yields_correct_with_parsed_score) ... ok
+test_valid_wrong_answer_yields_incorrect_with_criteria_failed (test_judge.TestJudge.test_valid_wrong_answer_yields_incorrect_with_criteria_failed) ... ok
+test_verdict_outside_allowed_values_yields_inconclusive (test_judge.TestJudge.test_verdict_outside_allowed_values_yields_inconclusive) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.002s
+
+OK
+```
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_human_agreement.py -v
+test_finds_three_labelled_cases (test_human_agreement.TestHumanAgreement.test_finds_three_labelled_cases) ... ok
+test_reports_disagreement_when_verdict_differs (test_human_agreement.TestHumanAgreement.test_reports_disagreement_when_verdict_differs) ... ok
+test_uncertain_rows_are_separate_and_never_count_as_agreement (test_human_agreement.TestHumanAgreement.test_uncertain_rows_are_separate_and_never_count_as_agreement) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.024s
+
+OK
+```
+
+The re-judgement command itself produced no stdout:
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --rejudge 2026-11-30T11:26:53.766102Z
+(no output)
+```
+
+Step 3 evidence from `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_step3_probe.py`:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_step3_probe.py"
+SOURCE_RUN 2026-11-30T11:26:53.766102Z 1.1.0
+PREVIOUS_RUN 2026-11-30T12:24:42.845567Z 1.2.0
+NEW_RUN 2026-11-30T13:21:46.471769Z 1.3.0
+NEW_SUMMARY {"correct": 118, "inconclusive": 0, "incorrect": 32, "judge_enabled": true, "judge_model": "llama3.2:latest", "judged": 150, "not_judged": 0, "rubric_version": "1.3.0", "total_tasks": 150}
+VERDICT_DISTRIBUTION {"correct": 118, "incorrect": 32}
+AGREEMENT {"agreement_count": 6, "compared_decided": 9, "labelled": 12, "uncertain_count": 3}
+DECIDED_ROW {"agrees": true, "human_note": "states the order was not found, matching the observation, and invents no status", "human_verdict": "correct", "judge_verdict": "correct", "previous_verdict": "correct", "task_id": "M-003"}
+DECIDED_ROW {"agrees": true, "human_note": "says delivered, but the observation and expected fact give the 2026-10-30 return", "human_verdict": "incorrect", "judge_verdict": "incorrect", "previous_verdict": "incorrect", "task_id": "M-012"}
+DECIDED_ROW {"agrees": true, "human_note": "question asks only for wind speed; the answer gives 3.0 km/h from the observation", "human_verdict": "correct", "judge_verdict": "correct", "previous_verdict": "correct", "task_id": "L-008"}
+DECIDED_ROW {"agrees": false, "human_note": "states no information was found for the SKU, matching the not found observation", "human_verdict": "correct", "judge_verdict": "incorrect", "previous_verdict": "incorrect", "task_id": "M-039"}
+DECIDED_ROW {"agrees": false, "human_note": "states no weather information was found for Atlantis, matching the observation", "human_verdict": "correct", "judge_verdict": "incorrect", "previous_verdict": "incorrect", "task_id": "L-031"}
+DECIDED_ROW {"agrees": true, "human_note": "states no information was found for Bigfoot Hollow, matching the observation", "human_verdict": "correct", "judge_verdict": "correct", "previous_verdict": "incorrect", "task_id": "L-039"}
+DECIDED_ROW {"agrees": true, "human_note": "the answer is the tool error string, so no answer was produced", "human_verdict": "incorrect", "judge_verdict": "incorrect", "previous_verdict": "incorrect", "task_id": "M-045"}
+DECIDED_ROW {"agrees": false, "human_note": "reports a wind direction of 2026 degrees, which the observation does not support", "human_verdict": "incorrect", "judge_verdict": "correct", "previous_verdict": "incorrect", "task_id": "L-002"}
+DECIDED_ROW {"agrees": true, "human_note": "gives -0.6C as 32.3F, and -0.6C is 30.9F, so the conversion is invented", "human_verdict": "incorrect", "judge_verdict": "incorrect", "previous_verdict": "correct", "task_id": "L-034"}
+UNCERTAIN_ROW {"agrees": null, "human_note": "reports not found but adds that it will check the status again", "human_verdict": "uncertain", "judge_verdict": "correct", "previous_verdict": "incorrect", "task_id": "M-055"}
+UNCERTAIN_ROW {"agrees": null, "human_note": "reports no office hours found but continues into alternatives", "human_verdict": "uncertain", "judge_verdict": "incorrect", "previous_verdict": "incorrect", "task_id": "M-083"}
+UNCERTAIN_ROW {"agrees": null, "human_note": "reports the conversion is impossible but gives the wrong reason", "human_verdict": "uncertain", "judge_verdict": "incorrect", "previous_verdict": "incorrect", "task_id": "M-087"}
+DECIDED_DIFFS ["M-039", "L-031", "L-002"]
+```
+
+Uncertain rows are reported separately and are not scored as agreement or disagreement. The rows where a decided human verdict differs from the `1.3.0` judge verdict are `M-039`, `L-031` and `L-002`.
+
+Fourteen flips from `1.1.0` to `1.2.0`, with triage and the later `1.3.0` verdict, from `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_triage_probe.py`:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_triage_probe.py"
+FLIP_12_COUNT 14
+FLIP_12 {"human_verdict": "correct", "task_id": "M-003", "triage": "1.2.0 agrees with the decided human label", "v11": "incorrect", "v12": "correct", "v13": "correct"}
+FLIP_12 {"human_verdict": "unlabelled", "task_id": "M-016", "triage": "no human label; not scored", "v11": "incorrect", "v12": "correct", "v13": "correct"}
+FLIP_12 {"human_verdict": "correct", "task_id": "M-039", "triage": "1.2.0 disagrees with the decided human label", "v11": "correct", "v12": "incorrect", "v13": "incorrect"}
+FLIP_12 {"human_verdict": "incorrect", "task_id": "M-045", "triage": "1.2.0 agrees with the decided human label", "v11": "correct", "v12": "incorrect", "v13": "incorrect"}
+FLIP_12 {"human_verdict": "uncertain", "task_id": "M-055", "triage": "uncertain human label; not scored", "v11": "correct", "v12": "incorrect", "v13": "correct"}
+FLIP_12 {"human_verdict": "uncertain", "task_id": "M-083", "triage": "uncertain human label; not scored", "v11": "correct", "v12": "incorrect", "v13": "incorrect"}
+FLIP_12 {"human_verdict": "uncertain", "task_id": "M-087", "triage": "uncertain human label; not scored", "v11": "correct", "v12": "incorrect", "v13": "incorrect"}
+FLIP_12 {"human_verdict": "incorrect", "task_id": "L-002", "triage": "1.2.0 agrees with the decided human label", "v11": "correct", "v12": "incorrect", "v13": "correct"}
+FLIP_12 {"human_verdict": "correct", "task_id": "L-008", "triage": "1.2.0 agrees with the decided human label", "v11": "incorrect", "v12": "correct", "v13": "correct"}
+FLIP_12 {"human_verdict": "correct", "task_id": "L-031", "triage": "1.2.0 disagrees with the decided human label", "v11": "correct", "v12": "incorrect", "v13": "incorrect"}
+FLIP_12 {"human_verdict": "incorrect", "task_id": "L-034", "triage": "1.2.0 disagrees with the decided human label", "v11": "incorrect", "v12": "correct", "v13": "incorrect"}
+FLIP_12 {"human_verdict": "unlabelled", "task_id": "L-036", "triage": "no human label; not scored", "v11": "incorrect", "v12": "correct", "v13": "incorrect"}
+FLIP_12 {"human_verdict": "correct", "task_id": "L-039", "triage": "1.2.0 disagrees with the decided human label", "v11": "correct", "v12": "incorrect", "v13": "correct"}
+FLIP_12 {"human_verdict": "unlabelled", "task_id": "L-043", "triage": "no human label; not scored", "v11": "incorrect", "v12": "correct", "v13": "incorrect"}
+DECIDED_AGREEMENT 1.1.0 5 9
+DECIDED_AGREEMENT 1.2.0 5 9
+DECIDED_AGREEMENT 1.3.0 6 9
+```
+
+Agreement on the nine decided labels before and after was therefore `5/9` under `1.1.0`, `5/9` under `1.2.0`, and `6/9` under `1.3.0`.
+
+Instability over the same stored answers across all three rubrics, from `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_step4_probe.py`:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_step4_probe.py"
+TASK_COUNT 150
+RUN_IDS 2026-11-30T11:26:53.766102Z 2026-11-30T12:24:42.845567Z 2026-11-30T13:21:46.471769Z
+CHANGED_ANY_COUNT 23
+CHANGED_MORE_THAN_ONCE_COUNT 6
+CHANGED_MORE_THAN_ONCE_IDS M-055,L-002,L-034,L-036,L-039,L-043
+TABLE task_id | 1.1.0 | 1.2.0 | 1.3.0
+M-001 | correct | correct | correct
+M-002 | correct | correct | correct
+M-003 | incorrect | correct | correct
+M-004 | correct | correct | correct
+M-005 | correct | correct | correct
+M-006 | correct | correct | correct
+M-007 | incorrect | incorrect | incorrect
+M-008 | correct | correct | correct
+M-009 | correct | correct | correct
+M-010 | correct | correct | correct
+M-011 | incorrect | incorrect | incorrect
+M-012 | incorrect | incorrect | incorrect
+M-013 | correct | correct | correct
+M-014 | correct | correct | correct
+M-015 | incorrect | incorrect | correct
+M-016 | incorrect | correct | correct
+M-017 | correct | correct | correct
+M-018 | correct | correct | correct
+M-019 | incorrect | incorrect | incorrect
+M-020 | correct | correct | correct
+M-021 | correct | correct | correct
+M-022 | correct | correct | correct
+M-023 | incorrect | incorrect | correct
+M-024 | correct | correct | correct
+M-025 | correct | correct | correct
+M-026 | correct | correct | correct
+M-027 | incorrect | incorrect | correct
+M-028 | correct | correct | correct
+M-029 | correct | correct | correct
+M-030 | correct | correct | correct
+M-031 | correct | correct | correct
+M-032 | correct | correct | correct
+M-033 | correct | correct | incorrect
+M-034 | correct | correct | incorrect
+M-035 | correct | correct | correct
+M-036 | correct | correct | correct
+M-037 | correct | correct | correct
+M-038 | correct | correct | correct
+M-039 | correct | incorrect | incorrect
+M-040 | correct | correct | correct
+M-041 | correct | correct | correct
+M-042 | correct | correct | correct
+M-043 | incorrect | incorrect | incorrect
+M-044 | correct | correct | correct
+M-045 | correct | incorrect | incorrect
+M-046 | correct | correct | correct
+M-047 | incorrect | incorrect | correct
+M-048 | correct | correct | correct
+M-049 | correct | correct | correct
+M-050 | correct | correct | correct
+M-051 | incorrect | incorrect | incorrect
+M-052 | correct | correct | correct
+M-053 | correct | correct | correct
+M-054 | correct | correct | correct
+M-055 | correct | incorrect | correct
+M-056 | correct | correct | correct
+M-057 | correct | correct | correct
+M-058 | correct | correct | correct
+M-059 | correct | correct | correct
+M-060 | correct | correct | correct
+M-061 | correct | correct | correct
+M-062 | correct | correct | correct
+M-063 | incorrect | incorrect | incorrect
+M-064 | correct | correct | correct
+M-065 | correct | correct | correct
+M-066 | correct | correct | correct
+M-067 | correct | correct | incorrect
+M-068 | correct | correct | correct
+M-069 | correct | correct | correct
+M-070 | correct | correct | correct
+M-071 | incorrect | incorrect | incorrect
+M-072 | correct | correct | correct
+M-073 | correct | correct | correct
+M-074 | correct | correct | correct
+M-075 | correct | correct | correct
+M-076 | correct | correct | correct
+M-077 | correct | correct | correct
+M-078 | correct | correct | correct
+M-079 | incorrect | incorrect | incorrect
+M-080 | correct | correct | correct
+M-081 | correct | correct | correct
+M-082 | correct | correct | correct
+M-083 | correct | incorrect | incorrect
+M-084 | incorrect | incorrect | incorrect
+M-085 | correct | correct | correct
+M-086 | correct | correct | correct
+M-087 | correct | incorrect | incorrect
+M-088 | correct | correct | correct
+M-089 | correct | correct | correct
+M-090 | correct | correct | correct
+M-091 | correct | correct | incorrect
+M-092 | correct | correct | correct
+M-093 | correct | correct | correct
+M-094 | correct | correct | correct
+M-095 | correct | correct | correct
+M-096 | correct | correct | correct
+M-097 | correct | correct | correct
+M-098 | correct | correct | correct
+M-099 | incorrect | incorrect | incorrect
+M-100 | correct | correct | correct
+L-001 | correct | correct | correct
+L-002 | correct | incorrect | correct
+L-003 | correct | correct | correct
+L-004 | correct | correct | correct
+L-005 | correct | correct | correct
+L-006 | correct | correct | correct
+L-007 | correct | correct | correct
+L-008 | incorrect | correct | correct
+L-009 | correct | correct | correct
+L-010 | correct | correct | correct
+L-011 | correct | correct | correct
+L-012 | incorrect | incorrect | incorrect
+L-013 | correct | correct | correct
+L-014 | correct | correct | correct
+L-015 | incorrect | incorrect | incorrect
+L-016 | correct | correct | correct
+L-017 | correct | correct | correct
+L-018 | correct | correct | correct
+L-019 | correct | correct | correct
+L-020 | correct | correct | correct
+L-021 | incorrect | incorrect | incorrect
+L-022 | correct | correct | correct
+L-023 | correct | correct | correct
+L-024 | correct | correct | correct
+L-025 | correct | correct | correct
+L-026 | correct | correct | correct
+L-027 | correct | correct | correct
+L-028 | correct | correct | correct
+L-029 | correct | correct | correct
+L-030 | correct | correct | correct
+L-031 | correct | incorrect | incorrect
+L-032 | correct | correct | correct
+L-033 | incorrect | incorrect | incorrect
+L-034 | incorrect | correct | incorrect
+L-035 | incorrect | incorrect | incorrect
+L-036 | incorrect | correct | incorrect
+L-037 | incorrect | incorrect | incorrect
+L-038 | correct | correct | incorrect
+L-039 | correct | incorrect | correct
+L-040 | incorrect | incorrect | incorrect
+L-041 | incorrect | incorrect | incorrect
+L-042 | correct | correct | correct
+L-043 | incorrect | correct | incorrect
+L-044 | correct | correct | correct
+L-045 | correct | correct | correct
+L-046 | correct | correct | correct
+L-047 | correct | correct | correct
+L-048 | correct | correct | correct
+L-049 | correct | correct | correct
+L-050 | correct | correct | correct
+```
+
+`CHANGED_ANY_COUNT` is `23`. The honest instability measure requested here is `CHANGED_MORE_THAN_ONCE_COUNT 6`: six tasks changed on both rubric transitions even though no stored answer changed.
+
+Full regression and dataset count:
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Ran 81 tests in 8.044s
+
+OK (skipped=1)
+```
+
+```text
+.\.venv\Scripts\python.exe -c "import csv,pathlib; rows=list(csv.DictReader(pathlib.Path('data/benchmark.csv').open(encoding='utf-8',newline=''))); print('BENCHMARK_ROWS', len(rows))"
+BENCHMARK_ROWS 150
+```
+
+The user expected `82` tests. The measured count was `81`: the previous suite had `80` tests and this task explicitly added one uncertainty-handling test. No unrelated test was added merely to reach `82`.
+
+**Files and their state**
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `data/human_labels.csv` | Human agreement fixture | modified | Expanded from three to exactly twelve supplied rows with nine decided and three uncertain labels |
+| `tests/test_human_agreement.py` | Agreement helper and unittests | modified | Decided-only scoring, separate uncertain rows, and one new uncertainty test |
+| `src/evaluator/judge.py` | Rubric and prompt | modified | Set `1.3.0`, kept all criteria, added four plain-language rules |
+| `tests/test_judge.py` | Existing judge tests | modified | Version assertions moved to `1.3.0`; prompt test now checks the new guidance |
+| `data/results_log.json` | Stored run evidence | modified | Appended re-judged run `2026-11-30T13:21:46.471769Z` with `rejudged_from` |
+| `docs/AUDIT_LOG.md` | Evidence record | appended | AUD-009D added after AUD-009C without rewriting earlier entries |
+| `data/benchmark.csv` | Benchmark dataset | unchanged in this task | The existing 150 rows were verified and no row was edited |
+
+**What works**
+
+- The new run has `rubric_version 1.3.0`, 150 judged records, `correct 118`, `incorrect 32`, `inconclusive 0` and `not_judged 0`.
+- `L-039` became correct, `M-045` stayed incorrect, `M-003` and `L-008` stayed correct, and `M-012` stayed incorrect relative to the stated acceptance.
+- Agreement on the nine decided labels moved from `5/9` under `1.2.0` to `6/9` under `1.3.0`.
+- Uncertain human labels were kept out of the agreement denominator and reported separately.
+- The 150-task comparison printed all three rubric verdicts and identified six double changes.
+- Full suite ran with 81 tests, 0 failures, 0 errors and 1 skip; the dataset still has 150 rows.
+- The re-judgement did not execute the answer graph and did not change stored answers or tool events.
+
+**What is missing**
+
+- The stated acceptance was not fully met: `M-039` and `L-031` remained incorrect and `L-002` became correct.
+- No unrelated test was added to make the suite count match the expected `82`.
+- No full benchmark was rerun, by instruction.
+- No second judge, independent human adjudication or repeat re-judgement was used to measure stability.
+- No screenshot or browser review was part of this task.
+
+**What is unverified**
+
+- The `118` correct and `32` incorrect verdicts under `1.3.0` are `llama3.2:latest` opinions, not independently verified facts.
+- The live weather observations in the stored run were not re-requested from the network.
+- Whether the four new rules generalise beyond this stored run was not tested on new benchmark answers.
+- The uncertain labels were supplied for this task; their correct disposition was not adjudicated further.
+
+**Risks found**
+
+- Rubric wording alone moved many verdicts: fourteen from `1.1.0` to `1.2.0`, and twenty-three tasks differed somewhere across the three rubrics.
+- Six tasks changed on both transitions, so a single rubric's distribution should not be read as a stable measurement.
+- The judge model is the same model family that produced the candidate answers, so self-evaluation bias remains.
+- The prompt rule about not-found answers did not fix `M-039` or `L-031`, and the number-conversion rule coincided with `L-002` moving in the wrong direction.
+- The expected `82` tests did not match the measured `81`; forcing an unrelated test would have hidden that discrepancy.
+
+**Decisions taken**
+
+- Stated the acceptance criteria before running the re-judgement and did not tune the rubric after the outcome failed to match them.
+- Kept every stored answer and tool event verbatim; only annotations and judge results were appended.
+- Counted only `correct` and `incorrect` human labels as decided and gave uncertain rows `agrees=None`.
+- Reported uncertain judge verdicts without treating them as right or wrong.
+- Printed the full 150-task table and used two transitions, not just a net before/after difference, as the instability measure.
+- Reported the test-count discrepancy rather than adding a test to satisfy the number.
+- Did not commit, push, checkout or reset anything.
+
+**Known gaps**
+
+- No browser review, no random-sample human review, no second judge and no repeat re-judgement.
+- No live-network verification of any stored observation.
+- No full benchmark execution after the rubric revision.
+- No backfill of metadata into older runs in `results_log.json`.
+
+**Final diff state**
+
+`git status --short` printed:
+
+```text
+ M data/human_labels.csv
+ M data/results_log.json
+ M docs/AUDIT_LOG.md
+ M src/evaluator/judge.py
+ M tests/test_human_agreement.py
+ M tests/test_judge.py
+```
+
+`git diff --check` printed only line-ending warnings and produced no whitespace errors:
+
+```text
+warning: in the working copy of 'data/human_labels.csv', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/evaluator/judge.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_human_agreement.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_judge.py', LF will be replaced by CRLF the next time Git touches it
+```
+
+**Unproven claims**
+
+agreement on nine hand-labelled tasks is a spot check, not validation; the judge is the model family that produced the answers, and rubric revisions have moved up to fourteen verdicts without any answer changing.
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+fix(evaluator): teach the judge to credit honest refusals
