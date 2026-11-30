@@ -1226,3 +1226,156 @@ Wait for the next task.
 **Commit message**
 
 fix(evaluator): judge facts not phrasing and show it tool evidence
+
+---
+
+## AUD-007 — Streamlit UI for live agent evidence and saved runs
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-007 |
+| Date and time | 2026-11-30 15:36:31 +05:30 (Asia/Kolkata) |
+| Task name | Streamlit UI showing real tool events, retrieval evidence and benchmark verdicts |
+| Prompt summary | Read AGENTS.md and AUD-000 to AUD-006. Confirm Streamlit is installed. Add pure helpers in `src/ui/app.py`; build three tabs: Ask the agent, Benchmark, Past runs; call the existing compiled graph and existing runner without reimplementing logic; never read `.env` or call models/files at import. Add five unittest tests in `tests/test_ui.py`. Start the app headless, verify it serves, stop it. Run the nine unchanged regression suites one at a time and append this entry only. |
+| Branch and commit | `main` / `1c35b04` |
+| Files created | `tests/test_ui.py` |
+| Files modified | `src/ui/app.py`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+
+**Streamlit version check**
+
+`.\.venv\Scripts\python.exe -m pip show streamlit` printed `Name: streamlit`, `Version: 1.67.0`, `Location: D:\NARADA\.venv\Lib\site-packages`. No package was installed.
+
+**Helpers in `src/ui/app.py`**
+
+- `list_installed_models()` calls `ollama list` at call time, parses the first column after the header, de-duplicates names, and returns `[DEFAULT_MODEL]` on any failure; it never raises.
+- `events_table_rows(record)` returns one row per `tool_events` entry with exactly `tool`, `arguments`, `observation`, `round` and `error`; arguments are JSON-rendered and null observation/error become empty strings.
+- `retrieval_caption(record)` returns `retrieval not used` when score and floor are null or `use_retrieval` is false; otherwise it formats the score to four places and floor to two places.
+- `verdict_caption(record)` returns `not judged` for a missing judge block or `not_judged`; otherwise it includes verdict, score, `criteria_failed` and reason.
+- `load_runs()` reads `data/results_log.json` at call time and returns an empty list for a missing, empty, malformed or structurally unexpected file.
+- `summarize_run(run)` returns a copy of the stored summary or computes count fields from the records when no summary exists.
+- Supporting display-only functions `_task_table_rows`, `_run_label`, `_metric` and `_render_summary` build the shared task table and metrics; they never compute an aggregate score.
+
+Only `json`, `subprocess`, `collections.abc.Mapping`, `pathlib.Path`, `typing.Any` and `streamlit` are imported at module level. `src.agent.graph`, `src.evaluator.benchmark_runner` and `judge` are imported inside callbacks, so no model call, no file read and no agent/runner import happens when the module is imported.
+
+**Tabs**
+
+1. **Ask the agent** — question box, model dropdown with `llama3.2:latest` preselected, tool checkbox, retrieval checkbox with optional document path, and a Run button. On run it invokes `build_graph().invoke(payload)` once, then shows the answer, model name, retrieval caption, retrieved text, tool-event table, tool error if present, and a judge-verdict caption. Ad hoc questions do not create a judge verdict; the tab says so explicitly rather than inventing one.
+2. **Benchmark** — number input defaulting to 10, a warning that a real model run takes time, a spinner, and a Run button that calls `run_benchmark(limit=..., judge_enabled=True)` from the existing runner. It then shows the run summary, verdict-count metrics and the shared task table.
+3. **Past runs** — a selector over every run in `data/results_log.json`, labelled by run id, model name and summary. It shows the selected run summary and the same task table. Selecting a different run updates session state and reruns the page so the top metrics match.
+
+Run summary metrics appear above the tabs for the current run. When `judge_enabled` is false the UI prints `judging disabled for this run`, omits verdict metrics instead of showing zeros, and leaves verdict, score and reason cells empty. Failed records show `error_type` and `error_message` in the answer cell, so no answer cell is blank. Retrieval-not-used is stated in words, never shown as score 0. No aggregate score is computed or displayed anywhere.
+
+**Commands run**
+
+1. `.\.venv\Scripts\python.exe -m pip show streamlit` → `Name: streamlit` / `Version: 1.67.0` / `Location: D:\NARADA\.venv\Lib\site-packages`.
+2. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_ui.py -v` → five tests, all `ok`; `Ran 5 tests in 0.014s` / `OK`.
+3. `$env:PYTHONPATH="C:\Users\Venkateswaran\AppData\Local\Temp\opencode"; .\.venv\Scripts\python.exe -m narada_streamlit_probe` → server output below; `PARSED_URL http://localhost:8501`; `HTTP_STATUS 200`; `PROCESS_EXIT 1` (expected because the probe terminated the server).
+4. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_dataset.py -v` → `Ran 7 tests in 0.009s` / `OK`.
+5. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_agent_retrieval.py -v` → `Ran 2 tests in 9.289s` / `OK` (HF Hub unauthenticated warning; loading-weights progress).
+6. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_agent_tools.py -v` → `Ran 7 tests in 0.011s` / `OK`.
+7. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_benchmark_runner.py -v` → `Ran 7 tests in 0.078s` / `OK`.
+8. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_judge.py -v` → `Ran 7 tests in 0.002s` / `OK`.
+9. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_retriever.py -v` → `Ran 7 tests in 4.670s` / `OK` (HF Hub unauthenticated warning; loading-weights progress).
+10. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_model_selection.py -v` → `Ran 3 tests in 1.250s` / `OK` (one `ResourceWarning: unclosed <socket.socket ... raddr=('127.0.0.1', 11434)>`).
+11. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_mock_tools.py -v` → `Ran 4 tests in 0.034s` / `OK`.
+12. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_real_apis.py -v` → `Ran 6 tests in 0.000s` / `OK (skipped=1)`; the skip is the `NARADA_LIVE_WEATHER`-gated live test.
+13. `.\.venv\Scripts\python.exe -c "import sys; from src.ui import app; print('imported', app.DEFAULT_MODEL); print('agent_graph_loaded', any(m == 'src.agent.graph' for m in sys.modules)); print('runner_loaded', any(m == 'src.evaluator.benchmark_runner' for m in sys.modules)); print('judge_loaded', any(m == 'src.evaluator.judge' for m in sys.modules))"` → `imported llama3.2:latest` / `agent_graph_loaded False` / `runner_loaded False` / `judge_loaded False`.
+14. `Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"; git status --short; git diff --numstat; git branch --show-current; git rev-parse --short HEAD` → `2026-11-30 15:36:31 +05:30`; modified `src/ui/app.py` (+417/−1), untracked `tests/test_ui.py`; branch `main`, commit `1c35b04`. Git warned that LF in `src/ui/app.py` will be replaced by CRLF when Git next touches it.
+
+**Server start output, verbatim**
+
+```text
+STREAMLIT_OUTPUT_BEGIN
+
+Collecting usage statistics. To deactivate, set browser.gatherUsageStats to false.
+
+2026-11-30 15:34:31.190 Uvicorn server started on :::8501
+
+  You can now view your Streamlit app in your browser.
+
+  Local URL: http://localhost:8501
+  Network URL: http://192.168.1.10:8501
+  External URL: http://27.7.112.230:8501
+
+STREAMLIT_OUTPUT_END
+PARSED_URL http://localhost:8501
+HTTP_STATUS 200
+PROCESS_EXIT 1
+```
+
+No traceback appeared. The only startup notice was `Collecting usage statistics. To deactivate, set browser.gatherUsageStats to false.` The probe terminated the process, which is why the process exit code is 1.
+
+**Test results**
+
+| Suite | Tests | Status | Notes |
+|---|---|---|---|
+| `test_ui.py` | 5 | OK (`Ran 5 tests in 0.014s` / `OK`) | new suite; no Streamlit server started; Ollama call patched in the fallback test |
+| `test_dataset.py` | 7 | OK (`Ran 7 tests in 0.009s` / `OK`) | unchanged |
+| `test_agent_retrieval.py` | 2 | OK (`Ran 2 tests in 9.289s` / `OK`) | unchanged; HF Hub warning |
+| `test_agent_tools.py` | 7 | OK (`Ran 7 tests in 0.011s` / `OK`) | unchanged |
+| `test_benchmark_runner.py` | 7 | OK (`Ran 7 tests in 0.078s` / `OK`) | unchanged |
+| `test_judge.py` | 7 | OK (`Ran 7 tests in 0.002s` / `OK`) | unchanged |
+| `test_retriever.py` | 7 | OK (`Ran 7 tests in 4.670s` / `OK`) | unchanged; HF Hub warning |
+| `test_model_selection.py` | 3 | OK (`Ran 3 tests in 1.250s` / `OK`) | unchanged; one socket `ResourceWarning` |
+| `test_mock_tools.py` | 4 | OK (`Ran 4 tests in 0.034s` / `OK`) | unchanged |
+| `test_real_apis.py` | 6 | OK (`Ran 6 tests in 0.000s` / `OK (skipped=1)`) | unchanged; one gated live skip |
+
+**Files and their state**
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `src/ui/app.py` | Three-tab Streamlit app and pure helpers | implemented | Replaced the one-line placeholder; agent/runner/judge imports are lazy; display helpers are pure and unittest-importable |
+| `tests/test_ui.py` | Five helper tests | implemented | unittest only; no fixture, no bare assert, no server started |
+| `docs/AUDIT_LOG.md` | Evidence log | appended | AUD-007 appended; AUD-000 to AUD-006 not rewritten |
+| Forbidden packages (`src/agent`, `src/tools`, `src/retrieval`, `src/evaluator/judge.py`, `src/evaluator/benchmark_runner.py`) | out of scope | untouched | Not edited this task |
+
+**What works**
+
+- All five UI tests and all nine regression suites pass with the expected counts and status lines.
+- The app starts headless on `http://localhost:8501` and an HTTP GET returns 200 with no traceback.
+- The import check shows no agent graph, runner or judge module is loaded when `src.ui.app` is imported.
+- The Ask tab uses the existing graph; the Benchmark tab uses the existing runner; neither reimplements agent, tool, retrieval or judging logic.
+
+**What is missing**
+
+- No screenshot or human visual review of the layout.
+- No live question was submitted through the running app, so the Ask tab's rendered result was not exercised end-to-end; the server start and helper tests are the evidence here.
+- No benchmark run was started from the app, so `data/results_log.json` was not appended by this task.
+
+**What is unverified**
+
+- Whether the dropdown, checkboxes, spinner and task table render correctly on a real browser screen.
+- Whether a long benchmark run completes without Streamlit rerun side effects; only the server startup and the unchanged runner were tested.
+- Whether installed model names are parsed correctly from every possible `ollama list` output; the unit test uses a representative header and one model line.
+
+**Risks found**
+
+- `list_installed_models()` invokes the Ollama CLI on every page rerun; if Ollama is slow, the dropdown may lag, though failure falls back safely.
+- The Benchmark tab can append a real 150-task run if the user raises the limit; the warning is visible but there is no cancellation control.
+- Ad hoc questions have no expected fact, so no judge verdict is produced on the Ask tab; the tab states this instead of inventing a verdict.
+
+**Decisions taken**
+
+- Kept all domain imports inside callbacks so importing the module cannot call a model or read the results file.
+- Used the existing `build_graph()` and `run_benchmark()` directly; the UI only formats what they return.
+- Rendered unavailable verdict fields as empty strings or `—`, never numeric zero.
+- Added an answer cell to the shared task table so failed records show their error text rather than a blank.
+- Did not compute any aggregate score; only existing summary verdict counts are shown.
+
+**Known gaps**
+
+- No FastAPI/middleware work, no screenshot, no browser automation, no live benchmark run from this UI.
+- No commit was made.
+
+**Unproven claims**
+
+the UI displays what the agent and the runner produced; it proves nothing about correctness, and no screenshot or human review has verified the layout
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+feat(ui): add streamlit app showing real tool events
