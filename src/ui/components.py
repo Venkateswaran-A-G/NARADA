@@ -17,7 +17,9 @@ from typing import Any
 DEFAULT_MODEL = "llama3.2:latest"
 RESULTS_PATH = Path(__file__).resolve().parents[2] / "data" / "results_log.json"
 
+MIN_FULL_RUN_TASKS = 25
 VERDICT_KEYS = ("correct", "incorrect", "inconclusive", "not_judged")
+FAILURE_KEYS = ("MissingAnswerError", "FileNotFoundError", "TimeoutError", "Other")
 JUDGED_VERDICTS = frozenset({"correct", "incorrect", "inconclusive"})
 STATUS_COLORS = {
     "completed": "#6ee7f9",
@@ -271,6 +273,78 @@ def run_label(run: Mapping[str, Any] | Any) -> str:
         f"{_text(run.get('model_name')) or 'unknown model'} | "
         f"{task_count} tasks | {judging_label(run)}"
     )
+
+
+def run_task_count(run: Mapping[str, Any] | Any) -> int:
+    """Count stored records without trusting a possibly stale summary field."""
+    return len(_records(run))
+
+
+def run_selector_label(run: Mapping[str, Any] | Any) -> str:
+    """Label a selector option with only id, model and stored task count."""
+    if not isinstance(run, Mapping):
+        return "unknown run | unknown model | 0 tasks"
+    return (
+        f"{_text(run.get('run_id')) or 'unknown run'} | "
+        f"{_text(run.get('model_name')) or 'unknown model'} | "
+        f"{run_task_count(run)} tasks"
+    )
+
+
+def run_size_label(run: Mapping[str, Any] | Any) -> str:
+    """Name short runs honestly instead of presenting them as full benchmarks."""
+    if run_task_count(run) < MIN_FULL_RUN_TASKS:
+        return "verification run"
+    return "full run"
+
+
+def newest_first_runs(runs: Any) -> list[dict[str, Any]]:
+    """Return mapping runs in descending run_id order without mutating input."""
+    if not isinstance(runs, (list, tuple)):
+        return []
+    indexed = [(index, run) for index, run in enumerate(runs) if isinstance(run, Mapping)]
+    indexed.sort(
+        key=lambda item: (_text(item[1].get("run_id")), item[0]),
+        reverse=True,
+    )
+    return [run for _, run in indexed]
+
+
+def default_run_index(runs: Any) -> int:
+    """Find the newest run with enough tasks, or the newest run if none qualify."""
+    ordered = newest_first_runs(runs)
+    for index, run in enumerate(ordered):
+        if run_task_count(run) >= MIN_FULL_RUN_TASKS:
+            return index
+    return 0 if ordered else -1
+
+
+def fixed_category_counts(
+    records: Any,
+    categories: tuple[str, ...],
+    value_for: Callable[[Mapping[str, Any]], str],
+) -> dict[str, int]:
+    """Count fixed display categories, preserving zeros for absent categories."""
+    counts = Counter(
+        value_for(record)
+        for record in (records if isinstance(records, (list, tuple)) else [])
+        if isinstance(record, Mapping)
+    )
+    return {category: counts.get(category, 0) for category in categories}
+
+
+def verdict_category_counts(records: Any) -> dict[str, int]:
+    """Return all verdict categories with honest counts, including zeros."""
+    return fixed_category_counts(records, VERDICT_KEYS, _verdict)
+
+
+def failure_category_counts(records: Any) -> dict[str, int]:
+    """Return the fixed failure categories, mapping unknown types to Other."""
+    def error_type(record: Mapping[str, Any]) -> str:
+        value = _text(record.get("error_type"))
+        return value if value in FAILURE_KEYS else "Other"
+
+    return fixed_category_counts(records, FAILURE_KEYS, error_type)
 
 
 def kpi_values(run: Mapping[str, Any] | Any) -> list[dict[str, str]]:
@@ -754,43 +828,47 @@ def compare_runs(
 
     judged_count_a = len(judged_a)
     judged_count_b = len(judged_b)
+    shared_count = len(common_judged)
+    shared_word = "task" if shared_count == 1 else "tasks"
+    shared_verb = "was" if shared_count == 1 else "were"
+    shared_phrase = f"{shared_count} {shared_word} shared and judged in both runs"
+    shared_clause = f"{shared_count} {shared_word} {shared_verb} shared and judged in both runs"
     if judged_count_a > judged_count_b:
         judged_sentence = (
             f"Model {model_a} ({label_a}) judged {judged_count_a} tasks and "
-            f"model {model_b} ({label_b}) judged {judged_count_b}."
+            f"model {model_b} ({label_b}) judged {judged_count_b}; {shared_clause}."
         )
     elif judged_count_b > judged_count_a:
         judged_sentence = (
             f"Model {model_b} ({label_b}) judged {judged_count_b} tasks and "
-            f"model {model_a} ({label_a}) judged {judged_count_a}."
+            f"model {model_a} ({label_a}) judged {judged_count_a}; {shared_clause}."
         )
     else:
         judged_sentence = (
             f"Model {model_a} ({label_a}) and model {model_b} ({label_b}) "
-            f"each judged {judged_count_a} tasks."
+            f"each judged {judged_count_a} tasks; {shared_clause}."
         )
 
     rate_a = rates["a"]["correct_rate"]
     rate_b = rates["b"]["correct_rate"]
-    shared_word = "task" if len(common_judged) == 1 else "tasks"
     if rate_a is None or rate_b is None:
         correct_sentence = (
-            f"No task was judged in both runs, so the {len(common_judged)} "
-            f"shared judged {shared_word} cannot produce a correct rate."
+            f"Of the {shared_count} {shared_word} shared and judged in both runs, "
+            "no correct rate can be produced."
         )
     elif rate_a > rate_b:
         correct_sentence = (
-            f"On the {len(common_judged)} {shared_word} judged in both runs, "
+            f"On the {shared_count} {shared_word} shared and judged in both runs, "
             f"{label_a} had the higher correct rate ({rate_a:.1%} versus {rate_b:.1%})."
         )
     elif rate_b > rate_a:
         correct_sentence = (
-            f"On the {len(common_judged)} {shared_word} judged in both runs, "
+            f"On the {shared_count} {shared_word} shared and judged in both runs, "
             f"{label_b} had the higher correct rate ({rate_b:.1%} versus {rate_a:.1%})."
         )
     else:
         correct_sentence = (
-            f"On the {len(common_judged)} {shared_word} judged in both runs, "
+            f"On the {shared_count} {shared_word} shared and judged in both runs, "
             f"both runs had the same correct rate ({rate_a:.1%})."
         )
 
@@ -799,12 +877,14 @@ def compare_runs(
             judged_sentence,
             correct_sentence,
             (
-                "Tool-use, grounded and failure rates use the "
-                f"{len(common_completed)} tasks completed in both runs."
+                f"Tool-use, grounded and failure rates use the "
+                f"{len(common_completed)} tasks completed in both runs; "
+                f"they are limited to {shared_phrase}."
             ),
             (
-                f"The comparison is limited to the {len(common_judged)} tasks "
-                "judged in both runs and excludes tasks not judged on either side."
+                f"The comparison is limited to the {shared_count} tasks "
+                f"judged in both runs, meaning {shared_phrase}, and excludes "
+                "tasks not judged on either side."
             ),
         ]
     )

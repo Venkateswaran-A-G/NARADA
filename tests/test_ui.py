@@ -158,7 +158,9 @@ class TestUi(unittest.TestCase):
         empty_figure = charts.verdict_distribution_chart([])
         self.assertEqual(len(empty_figure.data), 0)
         self.assertIn("No tasks in this run.", str(empty_figure.layout.annotations[0].text))
-        self.assertIn("Verdict distribution", str(empty_figure.layout.title.text))
+        self.assertIsNone(empty_figure.layout.title.text)
+        self.assertFalse(empty_figure.layout.xaxis.visible)
+        self.assertFalse(empty_figure.layout.yaxis.visible)
 
         figure = charts.verdict_distribution_chart(
             [
@@ -331,6 +333,49 @@ class TestUi(unittest.TestCase):
         self.assertEqual(views[1]["detail"], stages[1]["message"])
         self.assertIn("not supported in this version", views[1]["detail"])
         self.assertEqual(views[2]["detail"], stages[2]["message"])
+
+    def test_default_run_index_prefers_newest_full_run_and_falls_back_to_newest(self) -> None:
+        def run(run_id: str, task_count: int) -> dict[str, object]:
+            return {
+                "run_id": run_id,
+                "model_name": "model-a",
+                "records": [
+                    {"task_id": f"T{index}"} for index in range(task_count)
+                ],
+            }
+
+        runs = [
+            run("2026-11-30T10:00:00Z", 2),
+            run("2026-11-30T09:00:00Z", 30),
+            run("2026-11-30T08:00:00Z", 25),
+        ]
+        ordered = components.newest_first_runs(runs)
+        index = components.default_run_index(runs)
+        self.assertEqual(ordered[0]["run_id"], "2026-11-30T10:00:00Z")
+        self.assertEqual(index, 1)
+        self.assertEqual(ordered[index]["run_id"], "2026-11-30T09:00:00Z")
+
+        small_runs = [
+            run("2026-11-30T10:00:00Z", 2),
+            run("2026-11-30T09:00:00Z", 10),
+        ]
+        small_ordered = components.newest_first_runs(small_runs)
+        fallback_index = components.default_run_index(small_runs)
+        self.assertEqual(fallback_index, 0)
+        self.assertEqual(small_ordered[fallback_index]["run_id"], "2026-11-30T10:00:00Z")
+
+    def test_verdict_category_counts_keeps_all_four_categories_with_zeros(self) -> None:
+        counts = components.verdict_category_counts(
+            [
+                {"judge": {"verdict": "correct"}},
+                {"judge": {"verdict": "not_judged"}},
+            ]
+        )
+        self.assertEqual(list(counts), list(components.VERDICT_KEYS))
+        self.assertEqual(
+            counts,
+            {"correct": 1, "incorrect": 0, "inconclusive": 0, "not_judged": 1},
+        )
 
 
 if __name__ == "__main__":

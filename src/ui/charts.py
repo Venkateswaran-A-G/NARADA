@@ -1,12 +1,12 @@
 """Pure Plotly chart builders for the NARADA dashboard.
 
-Each builder returns a new figure. Empty inputs return a titled figure with no
-traces and a designed annotation instead of an invented chart.
+Each builder returns a new figure. Titles and subtitles belong to the
+Streamlit panel; figures hold data marks only. Empty inputs return a figure
+with no traces, no axes and a single centred message.
 """
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
@@ -32,27 +32,27 @@ VERDICT_COLORS = {
     "inconclusive": AMBER,
     "not_judged": SLATE,
 }
+FAILURE_COLORS = {
+    "MissingAnswerError": ROSE,
+    "FileNotFoundError": AMBER,
+    "TimeoutError": VIOLET,
+    "Other": SLATE,
+}
 CATEGORY_COLORS = (CYAN, VIOLET, TEAL, AMBER, ROSE, SLATE)
 FONT = "system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif"
 
 
-def _new_figure(title: str, subtitle: str, height: int = 310) -> go.Figure:
+def _new_figure(height: int = 310) -> go.Figure:
+    """Create a themed figure without a chart title or duplicate annotation."""
     fig = go.Figure()
     fig.update_layout(
-        title=dict(
-            text=f"{title}<br>{subtitle}",
-            x=0.02,
-            xanchor="left",
-            y=0.97,
-            font=dict(size=15, color=TEXT, family=FONT),
-        ),
         paper_bgcolor=PAPER,
         plot_bgcolor=PLOT,
         font=dict(color=TEXT, family=FONT, size=12),
         height=height,
-        margin=dict(l=55, r=25, t=82, b=55),
+        margin=dict(l=55, r=25, t=24, b=55),
         hoverlabel=dict(bgcolor=PLOT, font_color=TEXT),
-        legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
     )
     fig.update_xaxes(showgrid=False, zeroline=False, linecolor=GRID, color=MUTED)
     fig.update_yaxes(
@@ -67,18 +67,37 @@ def _new_figure(title: str, subtitle: str, height: int = 310) -> go.Figure:
 
 
 def _empty(fig: go.Figure, message: str) -> go.Figure:
+    """Show only a centred message: no traces, axes, grid lines or legend."""
+    fig.data = []
     fig.add_annotation(
         text=message,
         x=0.5,
-        y=0.48,
+        y=0.5,
         xref="paper",
         yref="paper",
         showarrow=False,
         font=dict(color=MUTED, size=13, family=FONT),
         align="center",
     )
-    fig.update_xaxes(visible=False)
-    fig.update_yaxes(visible=False)
+    fig.update_xaxes(
+        visible=False,
+        showgrid=False,
+        zeroline=False,
+        showticklabels=False,
+        title_text=None,
+    )
+    fig.update_yaxes(
+        visible=False,
+        showgrid=False,
+        zeroline=False,
+        showticklabels=False,
+        title_text=None,
+    )
+    fig.update_layout(
+        height=220,
+        margin=dict(l=20, r=20, t=20, b=20),
+        showlegend=False,
+    )
     return fig
 
 
@@ -89,40 +108,38 @@ def _color(index: int) -> str:
 def verdict_distribution_chart(records: Sequence[Any] = ()) -> go.Figure:
     """Horizontal bar of correct, incorrect, inconclusive and not_judged counts."""
     records = list(records)
-    fig = _new_figure(
-        "Verdict distribution",
-        "Judge verdict counts in the selected run, including not judged.",
-    )
-    if not records:
+    fig = _new_figure()
+    if not any(isinstance(record, dict) for record in records):
         return _empty(fig, "No tasks in this run.")
 
-    counts = Counter(components._verdict(record) for record in records if isinstance(record, dict))
-    labels = list(components.VERDICT_KEYS)
+    counts = components.verdict_category_counts(records)
+    labels = list(counts)
     values = [counts[label] for label in labels]
     fig.add_trace(
         go.Bar(
             x=values,
             y=labels,
             orientation="h",
-            marker_color=[VERDICT_COLORS[label] for label in labels],
-            text=values,
-            textposition="auto",
+            marker=dict(
+                color=[VERDICT_COLORS[label] for label in labels],
+                line=dict(color=[VERDICT_COLORS[label] for label in labels], width=1),
+            ),
+            text=[str(value) for value in values],
+            textposition="outside",
+            cliponaxis=False,
             hovertemplate="%{y}: %{x}<extra></extra>",
             name="verdicts",
         )
     )
-    fig.update_xaxes(title_text="Tasks")
-    fig.update_yaxes(autorange="reversed")
+    fig.update_xaxes(title_text="Tasks", rangemode="tozero")
+    fig.update_yaxes(autorange="reversed", tickfont=dict(size=11))
     return fig
 
 
 def duration_by_category_chart(records: Sequence[Any] = ()) -> go.Figure:
     """Box plot of per-task durations in seconds, grouped by category."""
     records = list(records)
-    fig = _new_figure(
-        "Duration by category",
-        "Per-task model duration in seconds, grouped by benchmark category.",
-    )
+    fig = _new_figure()
     grouped: dict[str, list[float]] = {}
     for record in records:
         if not isinstance(record, dict):
@@ -156,10 +173,7 @@ def duration_by_category_chart(records: Sequence[Any] = ()) -> go.Figure:
 def tool_usage_chart(records: Sequence[Any] = ()) -> go.Figure:
     """Bar chart of tool names counted from every tool event in the run."""
     records = list(records)
-    fig = _new_figure(
-        "Tool usage",
-        "Count of every tool name found in tool_events across all tasks.",
-    )
+    fig = _new_figure()
     counts = components.tool_usage_counts(records)
     if not counts:
         return _empty(fig, "No tool events were recorded in this run.")
@@ -186,11 +200,8 @@ def tool_usage_chart(records: Sequence[Any] = ()) -> go.Figure:
 def tool_rounds_chart(records: Sequence[Any] = ()) -> go.Figure:
     """Bar chart of task counts by highest tool round, bucketed 0 through 3."""
     records = list(records)
-    fig = _new_figure(
-        "Tool rounds",
-        "Number of tasks that needed zero, one, two or three tool rounds.",
-    )
-    if not records:
+    fig = _new_figure()
+    if not any(isinstance(record, dict) for record in records):
         return _empty(fig, "No tasks in this run.")
 
     counts = components.tool_round_counts(records)
@@ -213,10 +224,7 @@ def tool_rounds_chart(records: Sequence[Any] = ()) -> go.Figure:
 def judge_score_distribution_chart(records: Sequence[Any] = ()) -> go.Figure:
     """Histogram of numeric judge scores from judged tasks only."""
     records = list(records)
-    fig = _new_figure(
-        "Judge score distribution",
-        "Judge scores from judged tasks only, in 0.1 buckets.",
-    )
+    fig = _new_figure()
     scores = components.judge_scores(records)
     if not scores:
         return _empty(fig, "No judged tasks with scores in this run.")
@@ -236,42 +244,40 @@ def judge_score_distribution_chart(records: Sequence[Any] = ()) -> go.Figure:
 
 
 def failure_breakdown_chart(records: Sequence[Any] = ()) -> go.Figure:
-    """Bar chart of error_type counts recorded on failed tasks."""
+    """Horizontal bar of fixed failure categories, including zero counts."""
     records = list(records)
-    fig = _new_figure(
-        "Failure breakdown",
-        "Count of recorded error types for failed tasks in this run.",
-    )
-    counts = components.error_type_counts(records)
-    if not counts:
-        return _empty(fig, "No failures were recorded in this run.")
+    fig = _new_figure()
+    if not any(isinstance(record, dict) for record in records):
+        return _empty(fig, "No tasks in this run.")
 
-    names = [row["error_type"] for row in counts]
-    values = [row["count"] for row in counts]
+    counts = components.failure_category_counts(records)
+    names = list(counts)
+    values = [counts[name] for name in names]
     fig.add_trace(
         go.Bar(
             x=values,
             y=names,
             orientation="h",
-            marker_color=ROSE,
-            text=values,
-            textposition="auto",
+            marker=dict(
+                color=[FAILURE_COLORS[name] for name in names],
+                line=dict(color=[FAILURE_COLORS[name] for name in names], width=1),
+            ),
+            text=[str(value) for value in values],
+            textposition="outside",
+            cliponaxis=False,
             hovertemplate="%{y}: %{x}<extra></extra>",
             name="failures",
         )
     )
-    fig.update_xaxes(title_text="Failures")
-    fig.update_yaxes(autorange="reversed")
+    fig.update_xaxes(title_text="Failures", rangemode="tozero")
+    fig.update_yaxes(autorange="reversed", tickfont=dict(size=11))
     return fig
 
 
 def retrieval_score_chart(records: Sequence[Any] = ()) -> go.Figure:
     """Scatter of retrieval score against verdict for tasks where retrieval ran."""
     records = list(records)
-    fig = _new_figure(
-        "Retrieval score by verdict",
-        "Retrieval scores plotted against verdict for tasks where retrieval ran.",
-    )
+    fig = _new_figure()
     points = components.retrieval_points(records)
     if not points:
         return _empty(fig, "No records in this run used retrieval.")
@@ -307,24 +313,21 @@ def retrieval_score_chart(records: Sequence[Any] = ()) -> go.Figure:
 
 
 def run_timeline_chart(records: Sequence[Any] = ()) -> go.Figure:
-    """Thin per-task marks in task_id order, coloured by recorded status."""
+    """One mark per stored task in task_id order, coloured by recorded status."""
     records = list(records)
-    fig = _new_figure(
-        "Run timeline",
-        "One mark per task in task_id order, coloured by recorded status.",
-        height=260,
-    )
+    fig = _new_figure(height=260)
     points = components.timeline_points(records)
     if not points:
         return _empty(fig, "No tasks in this run.")
 
     task_ids = [point["task_id"] for point in points]
+    positions = list(range(len(points)))
     statuses = sorted({point["status"] for point in points})
     for status in statuses:
         indices = [index for index, point in enumerate(points) if point["status"] == status]
         fig.add_trace(
             go.Scatter(
-                x=[task_ids[index] for index in indices],
+                x=[positions[index] for index in indices],
                 y=[0] * len(indices),
                 mode="markers",
                 marker=dict(
@@ -334,13 +337,25 @@ def run_timeline_chart(records: Sequence[Any] = ()) -> go.Figure:
                     line=dict(width=4),
                 ),
                 name=status,
-                customdata=[status] * len(indices),
-                hovertemplate="%{x}<br>%{customdata}<extra></extra>",
+                customdata=[[task_ids[index], status] for index in indices],
+                hovertemplate="%{customdata[0]}<br>%{customdata[1]}<extra></extra>",
             )
         )
-    fig.update_xaxes(title_text="Task", tickangle=-45, tickfont=dict(size=9))
-    fig.update_yaxes(visible=False)
-    fig.update_layout(margin=dict(l=35, r=20, t=82, b=95))
+
+    tick_step = max(1, (len(points) + 11) // 12)
+    tick_positions = list(range(0, len(points), tick_step))
+    if tick_positions[-1] != positions[-1]:
+        tick_positions.append(positions[-1])
+    fig.update_xaxes(
+        title_text="Task (task_id order)",
+        tickmode="array",
+        tickvals=tick_positions,
+        ticktext=[task_ids[index] for index in tick_positions],
+        tickangle=-45,
+        tickfont=dict(size=9),
+    )
+    fig.update_yaxes(visible=False, showgrid=False)
+    fig.update_layout(margin=dict(l=35, r=20, t=34, b=95), showlegend=True)
     return fig
 
 
@@ -350,46 +365,37 @@ def comparison_verdict_chart(
     label_a: str = "Run A",
     label_b: str = "Run B",
 ) -> go.Figure:
-    """Grouped bar of verdict counts from two selected runs."""
+    """Grouped horizontal bars of all fixed verdict counts from two runs."""
     records_a = list(records_a)
     records_b = list(records_b)
-    fig = _new_figure(
-        "Verdict counts by run",
-        "Grouped verdict counts taken from the two selected runs.",
-    )
+    fig = _new_figure()
     if not records_a and not records_b:
         return _empty(fig, "Select two saved runs to compare.")
 
-    def counts(records: list[Any]) -> Counter[str]:
-        return Counter(
-            components._verdict(record)
-            for record in records
-            if isinstance(record, dict)
+    count_a = components.verdict_category_counts(records_a)
+    count_b = components.verdict_category_counts(records_b)
+    labels = list(count_a)
+    for index, (label, counts, color) in enumerate(
+        ((label_a, count_a, CYAN), (label_b, count_b, VIOLET))
+    ):
+        values = [counts[name] for name in labels]
+        fig.add_trace(
+            go.Bar(
+                x=values,
+                y=labels,
+                orientation="h",
+                name=label,
+                marker=dict(color=color, line=dict(color=color, width=1)),
+                text=[str(value) for value in values],
+                textposition="outside",
+                cliponaxis=False,
+                hovertemplate=f"{label}<br>%{{y}}: %{{x}}<extra></extra>",
+                offsetgroup=index,
+            )
         )
-
-    count_a = counts(records_a)
-    count_b = counts(records_b)
-    labels = list(components.VERDICT_KEYS)
-    fig.add_trace(
-        go.Bar(
-            x=labels,
-            y=[count_a[label] for label in labels],
-            name=label_a,
-            marker_color=CYAN,
-            hovertemplate=f"{label_a}<br>%{{x}}: %{{y}}<extra></extra>",
-        )
-    )
-    fig.add_trace(
-        go.Bar(
-            x=labels,
-            y=[count_b[label] for label in labels],
-            name=label_b,
-            marker_color=VIOLET,
-            hovertemplate=f"{label_b}<br>%{{x}}: %{{y}}<extra></extra>",
-        )
-    )
     fig.update_layout(barmode="group")
-    fig.update_yaxes(title_text="Tasks")
+    fig.update_xaxes(title_text="Tasks", rangemode="tozero")
+    fig.update_yaxes(autorange="reversed", tickfont=dict(size=11))
     return fig
 
 
@@ -402,11 +408,7 @@ def comparison_radar_chart(
     """Radar of correct, tool-use, grounded and failure rates for shared tasks."""
     records_a = list(records_a)
     records_b = list(records_b)
-    fig = _new_figure(
-        "Run profile comparison",
-        "Correct, tool-use, grounded and failure rates for shared tasks.",
-        height=380,
-    )
+    fig = _new_figure(height=380)
     comparison = components.compare_runs(
         {"records": records_a},
         {"records": records_b},
@@ -414,7 +416,7 @@ def comparison_radar_chart(
         label_b=label_b,
     )
     if not comparison["common_judged"] and not comparison["common_completed"]:
-        return _empty(fig, "The two runs have no shared completed tasks.")
+        return _empty(fig, "No tasks were shared and judged in both runs.")
 
     dimensions = list(components.COMPARISON_DIMENSIONS)
     theta = [name for name, _ in dimensions] + [dimensions[0][0]]

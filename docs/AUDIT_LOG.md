@@ -1951,3 +1951,227 @@ Wait for the next task.
 **Commit message**
 
 feat(models): add hosted client model import and per-model runs
+
+---
+
+## AUD-009B — Honest run selection and chart rendering
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-009B |
+| Date and time | 2026-11-30 16:37:27 +05:30 (Asia/Kolkata) |
+| Task name | Fix dashboard run defaulting, duplicate chart titles, fixed categories, empty states, timeline marks and comparison wording |
+| Prompt summary | Use UI-only changes: list every run newest first with exact selector labels; default to the newest run with at least 25 stored tasks; label short runs verification runs; keep each chart's one heading and one subtitle outside the Plotly figure; render fixed categories including zeros; draw no axes for empty charts; draw one ordered timeline mark per task; state the shared judged count in every comparison figure caption and conclusion sentence; add two tests; rerun every suite; append this entry only. |
+| Branch and commit | `main` / `089fcbb` |
+| Files created | none in the repository; throwaway probe `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_ui_fixes_probe.py` was created outside the repository |
+| Files modified | `src/ui/app.py`, `src/ui/charts.py`, `src/ui/components.py`, `tests/test_ui.py`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+
+**Scope and constraints observed**
+
+- Only the UI modules, their tests and this audit entry were changed. No backend, model, evaluator, retrieval, agent or data file was edited by this task.
+- All new logic helpers in `src/ui/components.py` are pure: they take supplied records or runs and do not import Streamlit, call an API, start a process or read a file. `load_runs()` remains the only results-file reader.
+- No package was installed; `.env` was not read, printed or modified; `.venv` was not modified. No git commit, push, checkout or reset was run.
+- The 12 existing test methods were retained. The existing chart test's title assertion was updated from expecting a Plotly title to requiring `layout.title.text is None`, because the new requirement puts the title only in the Streamlit heading. Exactly two methods were added, taking `test_ui.py` from 12 to 14 tests.
+
+**Fixes made**
+
+1. **Run selection** — `components.newest_first_runs()` returns a new list ordered by descending `run_id`; `components.run_selector_label()` produces exactly `<run_id> | <model> | <n> tasks`; `components.default_run_index()` picks the newest run with at least `MIN_FULL_RUN_TASKS` (25) stored records, or the newest run when none qualify. `main()` orders the loaded runs before rendering. The header and both comparison selectors seed `st.session_state` only when their key is missing or holds a label that no longer exists, so a valid user choice is not overwritten on rerun. Runs below 25 tasks are labelled `verification run` in the status pill; qualifying runs are labelled `full run`.
+2. **Comparison defaults** — the two comparison selectors now default to the two newest full runs when available, rather than the last two stored runs, which were both two-task verification runs. Whatever the user subsequently selects is kept in widget state.
+3. **Chart titles and subtitles** — `_new_figure()` no longer sets a Plotly title or embeds a subtitle. `_show_chart()` renders exactly one `st.subheader` and one `st.caption` per panel, and the Plotly figure holds marks only. No non-empty figure has an annotation.
+4. **Fixed categories** — `components.fixed_category_counts()`, `verdict_category_counts()` and `failure_category_counts()` return every configured category with honest zero counts. The verdict chart, failure breakdown and comparison verdict chart use horizontal bars with all four or all failure categories, visible one-unit marker outlines and readable outside count labels. Unknown error names are mapped to the fixed `Other` category rather than silently omitted.
+5. **Empty states** — `_empty()` clears traces, hides both axes, disables grids and tick labels, hides the legend and adds exactly one centred annotation. This applies to every chart builder, including the comparison radar.
+6. **Run timeline** — `components.timeline_points()` sorts by `task_id`; the chart uses one positional marker per stored task, colours each marker by its recorded status, emits one trace per status present, and limits the legend to those statuses. Up to twelve evenly spaced tick labels plus the last task are shown to keep labels readable; every marker is still drawn and hover exposes its task id.
+7. **Comparison honesty** — both comparison captions state `<n> task(s) shared and judged in both runs` from the selected pair. All four conclusion sentences contain that same count and shared-judged phrase. The original conclusion substrings and four-sentence maximum remain satisfied.
+
+**Run selector evidence**
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_ui_fixes_probe.py"
+```
+
+Relevant output:
+
+```text
+SELECTBOX run_selector VALUE 2026-11-30T09:42:00.661178Z | llama3.2:latest | 100 tasks
+OPTIONS ['2026-11-30T10:51:07.776237Z | qwen2.5:0.5b | 2 tasks', '2026-11-30T10:50:17.423515Z | llama3.2:latest | 2 tasks', '2026-11-30T10:17:08.200784Z | llama3.2:latest | 10 tasks', '2026-11-30T09:42:00.661178Z | llama3.2:latest | 100 tasks', '2026-11-30T09:12:54.536001Z | llama3.2:latest | 100 tasks', '2026-11-30T08:29:52.038147Z | llama3.2:latest | 3 tasks', '2026-11-30T08:17:29.104358Z | llama3.2:latest | 3 tasks', '2026-11-30T07:41:43.852845Z | llama3.2:latest | 3 tasks']
+SELECTBOX compare_first VALUE 2026-11-30T09:42:00.661178Z | llama3.2:latest | 100 tasks
+SELECTBOX compare_second VALUE 2026-11-30T09:12:54.536001Z | llama3.2:latest | 100 tasks
+AFTER_CHOICE_VALUE 2026-11-30T10:51:07.776237Z | qwen2.5:0.5b | 2 tasks
+AFTER_RERUN_VALUE 2026-11-30T10:51:07.776237Z | qwen2.5:0.5b | 2 tasks
+```
+
+All eight saved runs appear newest first with the exact three-field label. The default is the 100-task run at `09:42`, not either later two-task verification run. After explicitly selecting the newest two-task run, the same choice survived another AppTest rerun.
+
+**Figure, category, timeline and conclusion evidence**
+
+Same probe command, relevant output:
+
+```text
+FIGURE verdict title None annotations 0 xvisible None yvisible None
+FIGURE failure title None annotations 0 xvisible None yvisible None
+FIGURE comparison title None annotations 0 xvisible None yvisible None
+FIGURE timeline title None annotations 0 xvisible None yvisible False
+FIGURE empty_verdict title None annotations 1 xvisible False yvisible False
+FIGURE empty_radar title None annotations 1 xvisible False yvisible False
+VERDICT_CATEGORIES ['correct', 'incorrect', 'inconclusive', 'not_judged']
+FAILURE_CATEGORIES ['MissingAnswerError', 'FileNotFoundError', 'TimeoutError', 'Other']
+COMPARISON_CATEGORIES ['correct', 'incorrect', 'inconclusive', 'not_judged']
+TIMELINE_MARKS 100 EXPECTED 100
+TIMELINE_LEGEND ['completed']
+CONCLUSION_SENTENCES 4
+EVERY_SENTENCE_HAS_SHARED_COUNT True
+```
+
+The selected 100-task run contains only `completed` tasks, so the timeline legend correctly contains only `completed`. An empty figure has one annotation and both axes hidden.
+
+**Panel caption evidence**
+
+Same probe command, relevant output:
+
+```text
+CAPTIONS ['Run a question to see the live answer, evidence and trace.', 'Judge verdict counts recorded for this run, including not judged.', 'Per-task model duration in seconds, grouped by benchmark category.', 'Count of every tool name found in tool_events across all tasks.', 'Number of tasks that needed zero, one, two or three tool rounds.', 'Judge scores from judged tasks only, in 0.1 buckets.', 'Count of recorded error types for failed tasks in this run.', 'Retrieval scores plotted against verdict for tasks where retrieval ran.', 'One mark per task in task_id order, coloured by recorded status.', 'OpenAI-compatible endpoint. The API key is masked and is only passed in memory to the request.', 'Accepted extensions: .gguf and .safetensors. A .gguf file must begin with GGUF magic bytes; conversion to GGUF is not supported in this version.', 'No file selected.', 'All four verdict categories; 100 tasks shared and judged in both runs.', 'Correct, tool-use, grounded and failure rates; 100 tasks shared and judged in both runs.', 'Rule-based from stored records; no model was called for this comparison.']
+SUBHEADERS ['Verdict distribution', 'Duration by category', 'Tool usage', 'Tool rounds', 'Judge score distribution', 'Failure breakdown', 'Retrieval score by verdict', 'Run timeline', 'Tasks', 'Installed models', 'Hosted connection', 'Model file upload', 'Verdict counts by run', 'Run profile comparison', 'Written conclusion']
+APP_TEST_EXCEPTIONS 0
+FINAL_EXCEPTIONS 0
+```
+
+The two comparison subtitles and the written conclusion all state the 100 shared judged tasks.
+
+**UI execution evidence**
+
+Command:
+
+```text
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_streamlit_probe.ps1"
+```
+
+Verbatim output:
+
+```text
+PARSED_URL http://localhost:8501
+HTTP_STATUS 200
+PROCESS_EXIT 
+STREAMLIT_OUTPUT_BEGIN
+
+  You can now view your Streamlit app in your browser.
+
+  Local URL: http://localhost:8501
+  Network URL: http://192.168.1.10:8501
+  External URL: http://27.7.112.230:8501
+
+2026-11-30 16:37:17.809 Uvicorn server started on :::8501
+STREAMLIT_OUTPUT_END
+TRACEBACK_FOUND false
+```
+
+`.\.venv\Scripts\python.exe -m compileall -q src/ui tests` produced no output and exited 0.
+
+**Test results**
+
+Every suite was run from `D:\NARADA` with this exact loop:
+
+```powershell
+$patterns = @('test_hosted.py','test_importer.py','test_registry.py','test_dataset.py','test_agent_retrieval.py','test_agent_tools.py','test_benchmark_runner.py','test_judge.py','test_retriever.py','test_model_selection.py','test_mock_tools.py','test_real_apis.py','test_ui.py')
+foreach ($pattern in $patterns) {
+  Write-Output "SUITE $pattern"
+  .\.venv\Scripts\python.exe -m unittest discover -s tests -p $pattern -v 2>&1 | Select-String -Pattern '^Ran |^OK|^FAILED|^ERROR'
+  Write-Output "EXIT $LASTEXITCODE"
+}
+```
+
+All 13 suites exited 0. Exact count and status lines:
+
+| Suite | Tests | Exact count/status line |
+|---|---:|---|
+| `test_hosted.py` | 6 | `Ran 6 tests in 0.004s` / `OK` |
+| `test_importer.py` | 6 | `Ran 6 tests in 0.022s` / `OK` |
+| `test_registry.py` | 2 | `Ran 2 tests in 0.000s` / `OK` |
+| `test_dataset.py` | 7 | `Ran 7 tests in 0.007s` / `OK` |
+| `test_agent_retrieval.py` | 2 | `Ran 2 tests in 7.923s` / `OK` |
+| `test_agent_tools.py` | 7 | `Ran 7 tests in 0.014s` / `OK` |
+| `test_benchmark_runner.py` | 7 | `Ran 7 tests in 0.058s` / `OK` |
+| `test_judge.py` | 7 | `Ran 7 tests in 0.002s` / `OK` |
+| `test_retriever.py` | 7 | `Ran 7 tests in 4.695s` / `OK` |
+| `test_model_selection.py` | 3 | `Ran 3 tests in 1.382s` / `OK` |
+| `test_mock_tools.py` | 4 | `Ran 4 tests in 0.037s` / `OK` |
+| `test_real_apis.py` | 6 | `Ran 6 tests in 0.000s` / `OK (skipped=1)` |
+| `test_ui.py` | 14 | `Ran 14 tests in 0.045s` / `OK` |
+
+The two added methods are `test_default_run_index_prefers_newest_full_run_and_falls_back_to_newest` and `test_verdict_category_counts_keeps_all_four_categories_with_zeros`. No other suite's count changed.
+
+**What works**
+
+- The selector lists all eight saved runs newest first and defaults to a 100-task run.
+- A user-selected run is unchanged by a later rerun.
+- Every chart panel has one Streamlit heading, one subtitle line and a Plotly figure without a title or duplicate annotation.
+- Verdict, failure and comparison category charts show all configured categories, including zeros.
+- Empty charts show only one centred message with axes and grids disabled.
+- The timeline has one ordered marker per task and a legend limited to statuses present.
+- Both comparison figures and all four conclusion sentences state the shared judged-task count.
+
+**What is missing**
+
+- No human visual review or browser screenshot was produced for the updated charts.
+- The fixed failure categories are a UI display taxonomy; uncommon exception names are grouped under `Other` rather than given a bespoke category.
+
+**Plain evidence limitation**
+
+AppTest checks rendered widget values and captions; it does not prove screenshot-level readability. The headless server proof shows the page starts and returns HTTP 200 without a traceback, not that a human reviewed the visual layout.
+
+**Risks found**
+
+- Run ordering relies on the ISO-shaped UTC `run_id` written by the benchmark runner. A future non-ISO id would sort lexically rather than chronologically.
+- Showing at most twelve timeline tick labels keeps dense 100-task runs readable but does not label every marker; hover still exposes each task id.
+- Zero-count categories are drawn as labelled outlined bars with zero length; the outline and `0` label do not imply a non-zero task count.
+
+**Decisions taken**
+
+- Put titles and subtitles only in Streamlit elements and kept figures data-only, rather than suppressing duplicate text with CSS.
+- Count stored records in the default helper instead of trusting a summary field.
+- Used two newest full runs for comparison defaults so the first rendered comparison is not a pair of two-task verification runs.
+- Kept conclusion labels as run ids and chart legend labels as model plus run id, preserving the earlier no-duplicate-model decision.
+- Appended this entry rather than rewriting AUD-000 through AUD-009A.
+
+**Known gaps**
+
+- No browser automation, screenshot, commit, push, reset or checkout was performed.
+- The working tree contains only the UI source, test and audit changes listed above.
+
+**Final diff state**
+
+`git status --short` printed:
+
+```text
+ M docs/AUDIT_LOG.md
+ M src/ui/app.py
+ M src/ui/charts.py
+ M src/ui/components.py
+ M tests/test_ui.py
+```
+
+`git diff --check` exited 1 because the captured `PROCESS_EXIT` evidence line preserves its trailing space. Its exact output was:
+
+```text
+warning: in the working copy of 'src/ui/app.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/ui/charts.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/ui/components.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_ui.py', LF will be replaced by CRLF the next time Git touches it
+docs/AUDIT_LOG.md:2056: trailing whitespace.
+```
+
+The offending line was left unchanged to keep the captured server output exact.
+
+**Unproven claims**
+
+not applicable
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+fix(ui): default to a real run and draw honest charts

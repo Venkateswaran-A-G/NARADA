@@ -74,7 +74,12 @@ def _render_theme() -> None:
 
 
 def _render_header(runs: list[dict[str, Any]]) -> Mapping[str, Any] | None:
-    labels = [components.run_label(run) for run in runs] or ["No saved runs"]
+    labels = [components.run_selector_label(run) for run in runs] or ["No saved runs"]
+    default_index = max(0, components.default_run_index(runs)) if runs else 0
+    remembered = st.session_state.get("run_selector")
+    if remembered not in labels:
+        st.session_state["run_selector"] = labels[default_index]
+
     with st.container(horizontal=True, vertical_alignment="bottom"):
         st.html(theme.BRAND_TEMPLATE)
         selected_label = st.selectbox("Run", options=labels, key="run_selector")
@@ -86,6 +91,7 @@ def _render_header(runs: list[dict[str, Any]]) -> Mapping[str, Any] | None:
         else:
             pill = (
                 f"{components._text(selected_run.get('run_id')) or 'unknown run'} | "
+                f"{components.run_size_label(selected_run)} | "
                 f"{components.judging_label(selected_run)}"
             )
         st.html(theme.STATUS_PILL_TEMPLATE.format(label=_escape(pill)))
@@ -104,10 +110,10 @@ def _render_kpis(run: Mapping[str, Any] | Any) -> None:
     st.html(theme.KPI_GRID_TEMPLATE.format(tiles=tiles))
 
 
-def _show_chart(key: str, figure: Any) -> None:
+def _show_chart(key: str, figure: Any, subtitle: str | None = None) -> None:
     meta = theme.CHART_META[key]
     st.subheader(meta["title"])
-    st.caption(meta["subtitle"])
+    st.caption(subtitle if subtitle is not None else meta["subtitle"])
     st.plotly_chart(
         figure,
         theme=None,
@@ -381,11 +387,27 @@ def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
         st.info("At least two saved runs are required for comparison.")
         return
 
-    labels = [components.run_label(run) for run in runs]
-    default_a = max(0, len(labels) - 2)
-    default_b = len(labels) - 1
-    label_a = st.selectbox("First run", options=labels, index=default_a, key="compare_first")
-    label_b = st.selectbox("Second run", options=labels, index=default_b, key="compare_second")
+    labels = [components.run_selector_label(run) for run in runs]
+    full_indices = [
+        index
+        for index, run in enumerate(runs)
+        if components.run_task_count(run) >= components.MIN_FULL_RUN_TASKS
+    ]
+    if len(full_indices) >= 2:
+        default_a, default_b = full_indices[0], full_indices[1]
+    elif full_indices:
+        default_a = full_indices[0]
+        default_b = 0 if default_a != 0 else 1
+    else:
+        default_a, default_b = 0, 1
+
+    for key, default_index in (("compare_first", default_a), ("compare_second", default_b)):
+        remembered = st.session_state.get(key)
+        if remembered not in labels:
+            st.session_state[key] = labels[default_index]
+
+    label_a = st.selectbox("First run", options=labels, key="compare_first")
+    label_b = st.selectbox("Second run", options=labels, key="compare_second")
     run_a = runs[labels.index(label_a)]
     run_b = runs[labels.index(label_b)]
     records_a = run_a.get("records") if isinstance(run_a.get("records"), list) else []
@@ -395,21 +417,27 @@ def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
     short_a = f"{model_a} ({components._text(run_a.get('run_id')) or 'unknown'})"
     short_b = f"{model_b} ({components._text(run_b.get('run_id')) or 'unknown'})"
 
-    _show_chart(
-        "comparison_verdicts",
-        charts.comparison_verdict_chart(records_a, records_b, short_a, short_b),
-    )
-    _show_chart(
-        "comparison_radar",
-        charts.comparison_radar_chart(records_a, records_b, short_a, short_b),
-    )
-
     comparison = components.compare_runs(
         run_a,
         run_b,
         components._text(run_a.get("run_id")) or "run A",
         components._text(run_b.get("run_id")) or "run B",
     )
+    shared_count = len(comparison["common_judged"])
+    shared_word = "task" if shared_count == 1 else "tasks"
+    shared_text = f"{shared_count} {shared_word} shared and judged in both runs"
+
+    _show_chart(
+        "comparison_verdicts",
+        charts.comparison_verdict_chart(records_a, records_b, short_a, short_b),
+        subtitle=f"All four verdict categories; {shared_text}.",
+    )
+    _show_chart(
+        "comparison_radar",
+        charts.comparison_radar_chart(records_a, records_b, short_a, short_b),
+        subtitle=f"Correct, tool-use, grounded and failure rates; {shared_text}.",
+    )
+
     st.subheader("Written conclusion")
     st.write(comparison["conclusion"])
     st.caption("Rule-based from stored records; no model was called for this comparison.")
@@ -419,7 +447,7 @@ def main() -> None:
     st.set_page_config(page_title="NARADA — evidence dashboard", layout="wide")
     _render_theme()
 
-    runs = load_runs()
+    runs = components.newest_first_runs(load_runs())
     selected_run = _render_header(runs)
     _render_kpis(selected_run if selected_run is not None else {})
 
