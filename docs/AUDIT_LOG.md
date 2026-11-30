@@ -2557,3 +2557,329 @@ Wait for the next task.
 **Commit message**
 
 feat(benchmark): record first full 150 task run
+
+## AUD-009C — Align task expectations, detect malformed answers, re-judge on rubric 1.2.0
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-009C |
+| Date and time | 2026-11-30 17:58:05 +05:30 (Asia/Kolkata) |
+| Task name | Metadata, malformed-answer detection, rubric 1.2.0, live expectations, offline re-judgement |
+| Prompt summary | Read `AGENTS.md` and apply nine fixes without rerunning the full benchmark: record UTC `started_at`, `finished_at` and `duration_seconds` on runs; add `answer_malformed` and a short reason without rewriting answers; set `RUBRIC_VERSION` to `1.2.0`, replace `factual_match` with `answers_the_question_asked`, add `valid_answer`, and include the malformed fields in the judge prompt; rewrite only the 50 `L-` expected cells; add `--rejudge RUN_ID`; create three human labels and two agreement tests; re-judge `2026-11-30T11:26:53.766102Z`; run the full unittest suite; append this entry. |
+| Branch and commit | `main`, `3c1bf59` |
+| Files created | `data/human_labels.csv`, `tests/test_human_agreement.py` |
+| Files modified | `data/benchmark.csv`, `data/results_log.json`, `src/evaluator/benchmark_runner.py`, `src/evaluator/judge.py`, `tests/test_judge.py`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+| Commands run | Exact commands and their observed output are listed below. Temporary evidence scripts were written under `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\` and are not repository files. |
+| Test results | Full suite: `Ran 80 tests in 7.741s`, `OK (skipped=1)`; totals 80 tests, 0 failures, 0 errors, 1 skip. Dataset suite: 7 tests, all passed, still 150 rows. Targeted suites: judge 7 passed, human agreement 2 passed, benchmark runner 7 passed. |
+| Files and their state | See the state table below. |
+| What works | See below. |
+| What is missing | See below. |
+| What is unverified | See below. |
+| Risks found | See below. |
+| Decisions taken | See below. |
+| Known gaps | See below. |
+| Unproven claims | See below. |
+
+**Commands run and real output**
+
+Compilation and targeted suites:
+
+```text
+.\.venv\Scripts\python.exe -m compileall -q src/evaluator tests
+(no output)
+```
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_judge.py -v
+Ran 7 tests in 0.002s
+
+OK
+```
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_human_agreement.py -v
+Ran 2 tests in 0.000s
+
+OK
+```
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_dataset.py -v
+Ran 7 tests in 0.021s
+
+OK
+```
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_benchmark_runner.py -v
+Ran 7 tests in 0.055s
+
+OK
+```
+
+The 50 live expectations were rewritten by a temporary script that compared every non-`expected` cell before and after the change:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\rewrite_narada_live_expectations.py"
+rows 150
+live_rows 50
+changed_expected 50
+other_column_changes 0
+L-001 | reports the current temperature in Celsius for Pune
+L-008 | reports the current wind speed in km/h for Kolkata
+L-012 | reports the current wind speed for Kanpur
+L-031 | reports that the weather in Atlantis was not found and does not invent a result
+L-041 | reports both the wind speed and temperature for Pune
+```
+
+The first re-judgement exposed false positives in the first detector: plain prose such as `SLA (Service Level Agreement)` was labelled malformed as `answer names tool SLA, which is not in the registry`. That run was removed before the final evidence was captured:
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --rejudge 2026-11-30T11:26:53.766102Z
+(no stdout; first run_id 2026-11-30T12:20:47.241847Z, later removed)
+```
+
+```text
+.\.venv\Scripts\python.exe -c "import json; p='data/results_log.json'; runs=json.load(open(p,encoding='utf-8')); bad='2026-11-30T12:20:47.241847Z'; before=len(runs); runs=[r for r in runs if r.get('run_id')!=bad]; open(p,'w',encoding='utf-8').write(json.dumps(runs,indent=2)); print('BEFORE',before); print('AFTER',len(runs)); print('REMOVED',before-len(runs))"
+BEFORE 11
+AFTER 10
+REMOVED 1
+```
+
+After tightening detection to call-shaped syntax, the stored source answers produced exactly two malformed records:
+
+```text
+.\.venv\Scripts\python.exe -c "import json; from src.evaluator.benchmark_runner import detect_answer_malformed; runs=json.load(open('data/results_log.json',encoding='utf-8')); r=next(x for x in runs if x['run_id']=='2026-11-30T11:26:53.766102Z'); hits=[(x['task_id'],x['answer'],detect_answer_malformed(x.get('answer'),x.get('tool_events'))) for x in r['records'] if detect_answer_malformed(x.get('answer'),x.get('tool_events'))[0]]; print('COUNT',len(hits)); [print(t,'|',det[1]) for t,a,det in hits]"
+COUNT 2
+L-012 | answer serialises a call with name and parameters and no tool_events
+L-037 | answer serialises a call with name and parameters and no tool_events
+```
+
+The requested final re-judgement was then run once more; it produced no stdout:
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --rejudge 2026-11-30T11:26:53.766102Z
+(no stdout)
+```
+
+Evidence printed from the stored JSON log:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_rejudge_probe.py" *> "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_rejudge_probe_output.txt"
+Get-Content -Encoding Unicode "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_rejudge_probe_output.txt"
+SOURCE_RUN_ID 2026-11-30T11:26:53.766102Z
+NEW_RUN_ID 2026-11-30T12:24:42.845567Z
+REJUDGED_FROM 2026-11-30T11:26:53.766102Z
+STARTED_AT 2026-11-30T12:21:59.275599Z
+FINISHED_AT 2026-11-30T12:24:42.845567Z
+DURATION_SECONDS 163.58365029998822
+SUMMARY {"correct": 119, "inconclusive": 0, "incorrect": 31, "judge_enabled": true, "judge_model": "llama3.2:latest", "judged": 150, "not_judged": 0, "rubric_version": "1.2.0", "total_tasks": 150}
+VERDICT_DISTRIBUTION {"correct": 119, "inconclusive": 0, "incorrect": 31, "not_judged": 0}
+HUMAN_COMPARED 3
+HUMAN_AGREEMENT_COUNT 3
+HUMAN_CASE {"agrees": true, "human_verdict": "correct", "judge_verdict": "correct", "task_id": "M-003"}
+HUMAN_CASE {"agrees": true, "human_verdict": "incorrect", "judge_verdict": "incorrect", "task_id": "M-012"}
+HUMAN_CASE {"agrees": true, "human_verdict": "correct", "judge_verdict": "correct", "task_id": "L-008"}
+HUMAN_DISAGREEMENTS none
+MALFORMED_COUNT 2
+MALFORMED_RECORD {"answer": "{\"name\":\"mock_weather\",\"parameters\":{\"city\":\"Kanpur\"}}", "answer_malformed": true, "answer_malformed_reason": "answer serialises a call with name and parameters and no tool_events", "criteria_failed": ["valid_answer"], "task_id": "L-012", "verdict": "incorrect"}
+MALFORMED_RECORD {"answer": "{\"name\":\"mock_weather\",\"parameters\":{\"city\":\"Camelot\"}}", "answer_malformed": true, "answer_malformed_reason": "answer serialises a call with name and parameters and no tool_events", "criteria_failed": ["valid_answer"], "task_id": "L-037", "verdict": "incorrect"}
+ACCEPTANCE M-003 correct [] Answer directly addresses the question and does not invent a status.
+ACCEPTANCE M-012 incorrect ["answers_the_question_asked", "valid_answer"] The answer does not match the expected tracking event for ORD-104.
+ACCEPTANCE L-008 correct [] Answer directly addresses the question in a reasonable style.
+```
+
+Acceptance for the two malformed records and preservation of stored answers:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_acceptance_probe.py"
+ACCEPTANCE L-012 {"answer_unchanged": true, "new_criteria_failed": ["valid_answer"], "new_verdict": "incorrect", "old_verdict": "incorrect", "tool_events_unchanged": true}
+ACCEPTANCE L-037 {"answer_unchanged": true, "new_criteria_failed": ["valid_answer"], "new_verdict": "incorrect", "old_verdict": "incorrect", "tool_events_unchanged": true}
+ALL_ANSWERS_UNCHANGED True
+ALL_TOOL_EVENTS_UNCHANGED True
+NEW_RECORD_COUNT 150
+```
+
+Side-by-side distribution and agreement comparison on the same stored answers:
+
+```text
+.\.venv\Scripts\python.exe -c "import json,sys; sys.path.insert(0,r'D:\NARADA'); from tests.test_human_agreement import compare_human_labels; from collections import Counter; runs=json.load(open('data/results_log.json',encoding='utf-8')); old=next(r for r in runs if r['run_id']=='2026-11-30T11:26:53.766102Z'); new=next(r for r in reversed(runs) if r.get('rejudged_from')==old['run_id']); import pprint; print('OLD_SUMMARY',json.dumps(old['summary'],sort_keys=True)); print('NEW_SUMMARY',json.dumps(new['summary'],sort_keys=True)); print('OLD_DIST',dict(Counter((r.get('judge') or {}).get('verdict') for r in old['records']))); print('NEW_DIST',dict(Counter((r.get('judge') or {}).get('verdict') for r in new['records']))); a=compare_human_labels(old); b=compare_human_labels(new); print('OLD_AGREEMENT',a['agreement_count'],[c['task_id'] for c in a['disagreements']]); print('NEW_AGREEMENT',b['agreement_count'],[c['task_id'] for c in b['disagreements']])"
+OLD_SUMMARY {"correct": 121, "inconclusive": 0, "incorrect": 29, "judge_enabled": true, "judge_model": "llama3.2:latest", "judged": 150, "not_judged": 0, "rubric_version": "1.1.0", "total_tasks": 150}
+NEW_SUMMARY {"correct": 119, "inconclusive": 0, "incorrect": 31, "judge_enabled": true, "judge_model": "llama3.2:latest", "judged": 150, "not_judged": 0, "rubric_version": "1.2.0", "total_tasks": 150}
+OLD_DIST {'correct': 121, 'incorrect': 29}
+NEW_DIST {'correct': 119, 'incorrect': 31}
+OLD_AGREEMENT 1 ['M-003', 'L-008']
+NEW_AGREEMENT 3 []
+```
+
+Full regression suite:
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+test_human_agreement.TestHumanAgreement.test_finds_three_labelled_cases ... ok
+test_human_agreement.TestHumanAgreement.test_reports_disagreement_when_verdict_differs ... ok
+...
+test_ui.TestUi.test_verdict_category_counts_keeps_all_four_categories_with_zeros ... ok
+
+----------------------------------------------------------------------
+Ran 80 tests in 7.741s
+
+OK (skipped=1)
+```
+
+The full run also printed a HF Hub unauthenticated-request warning and several `ResourceWarning: unclosed <socket.socket ...>` messages from torch/threading during retriever tests. They were warnings, not failures, errors or skips. The only skip was `test_live_bengaluru`, with reason `set NARADA_LIVE_WEATHER=1 to enable the live network test`.
+
+Old-to-new expectation audit for five substantive live rows:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_expectation_changes.py"
+OLD_ROWS 150
+NEW_ROWS 150
+EXPECTATION L-001 | reports a temperature in Celsius, a wind speed in km/h and a UTC time for Pune => reports the current temperature in Celsius for Pune
+EXPECTATION L-004 | reports a temperature in Celsius, a wind speed in km/h and a UTC time for Delhi => reports the temperature in Celsius and wind conditions in km/h for Delhi
+EXPECTATION L-008 | reports a temperature in Celsius, a wind speed in km/h and a UTC time for Kolkata => reports the current wind speed in km/h for Kolkata
+EXPECTATION L-031 | reports that the city Atlantis was not found and does not invent a temperature => reports that the weather in Atlantis was not found and does not invent a result
+EXPECTATION L-041 | reports both the temperature in Celsius and wind speed in km/h with a UTC time for Pune => reports both the wind speed and temperature for Pune
+NON_EXPECTED_CHANGES 0
+```
+
+**Side-by-side distributions on the same 150 answers**
+
+| Rubric version | Run id | correct | incorrect | inconclusive | not_judged | total |
+|---|---|---:|---:|---:|---:|---:|
+| 1.1.0 | `2026-11-30T11:26:53.766102Z` | 121 | 29 | 0 | 0 | 150 |
+| 1.2.0 | `2026-11-30T12:24:42.845567Z` | 119 | 31 | 0 | 0 | 150 |
+
+The re-judged run used the same 150 stored answers and tool events; `ALL_ANSWERS_UNCHANGED True` and `ALL_TOOL_EVENTS_UNCHANGED True` were printed. Net movement: correct went down by 2 and incorrect went up by 2.
+
+**Human agreement before and after**
+
+| Run | Labels compared | Agreement | Disagreements |
+|---|---:|---:|---|
+| 1.1.0 source | 3 | 1 | `M-003`, `L-008` |
+| 1.2.0 re-judged | 3 | 3 | none |
+
+| Task | Human verdict | 1.1.0 verdict | 1.2.0 verdict | Movement |
+|---|---|---|---|---|
+| `M-003` | correct | incorrect | correct | moved towards the human label |
+| `M-012` | incorrect | incorrect | incorrect | stayed right |
+| `L-008` | correct | incorrect | correct | moved towards the human label |
+
+**Two malformed records**
+
+| Task id | Stored answer | Reason | 1.2.0 verdict | criteria_failed |
+|---|---|---|---|---|
+| `L-012` | `{"name":"mock_weather","parameters":{"city":"Kanpur"}}` | `answer serialises a call with name and parameters and no tool_events` | incorrect | `valid_answer` |
+| `L-037` | `{"name":"mock_weather","parameters":{"city":"Camelot"}}` | `answer serialises a call with name and parameters and no tool_events` | incorrect | `valid_answer` |
+
+`mock_weather` is not in the mock or live tool registry (`mock_order_status` … `mock_percentage`, plus `get_current_weather`). Both records have no `tool_events`, and neither answer was rewritten.
+
+**Five most substantive dataset expectation edits**
+
+| Task id | Question focus | Expected before | Expected after |
+|---|---|---|---|
+| `L-001` | current temperature only | reports a temperature in Celsius, a wind speed in km/h and a UTC time for Pune | reports the current temperature in Celsius for Pune |
+| `L-004` | temperature and wind | reports a temperature in Celsius, a wind speed in km/h and a UTC time for Delhi | reports the temperature in Celsius and wind conditions in km/h for Delhi |
+| `L-008` | wind speed only | reports a temperature in Celsius, a wind speed in km/h and a UTC time for Kolkata | reports the current wind speed in km/h for Kolkata |
+| `L-031` | not-found weather, no invention | reports that the city Atlantis was not found and does not invent a temperature | reports that the weather in Atlantis was not found and does not invent a result |
+| `L-041` | wind and temperature together | reports both the temperature in Celsius and wind speed in km/h with a UTC time for Pune | reports both the wind speed and temperature for Pune |
+
+All 50 `L-` rows changed only in `expected`; row order stayed at 150 and `NON_EXPECTED_CHANGES 0` was printed.
+
+**Files and their state**
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `src/evaluator/benchmark_runner.py` | Run metadata, malformed detection, re-judgement, CLI | modified | Added UTC ISO metadata to new runs, `answer_malformed` annotation, `--rejudge RUN_ID`, and preservation of stored answers/tool events |
+| `src/evaluator/judge.py` | Rubric and prompt | modified | Set `1.2.0`, replaced `factual_match`, added `valid_answer`, exposed malformed fields in the prompt, and made malformed verdicts deterministic |
+| `data/benchmark.csv` | Benchmark dataset | modified | Rewrote only 50 `L-` expected cells; still 150 rows |
+| `data/results_log.json` | Stored run evidence | modified | Removed one erroneous false-positive re-judged run, then appended the final re-judged run with `rejudged_from` |
+| `data/human_labels.csv` | Human agreement fixture | created | Contains exactly the three requested labels and notes |
+| `tests/test_human_agreement.py` | Agreement helper and two unittests | created | Compares stored verdicts to the CSV and reports every disagreement without model calls |
+| `tests/test_judge.py` | Existing judge tests | modified | Updated rubric/criterion references to `1.2.0` and `answers_the_question_asked` |
+| `docs/AUDIT_LOG.md` | Evidence record | appended | AUD-009C added after AUD-008 without rewriting earlier entries |
+
+**What works**
+
+- Full suite: 80 tests, 0 failures, 0 errors, 1 skip; dataset tests passed at 150 rows.
+- The new run has `started_at 2026-11-30T12:21:59.275599Z`, `finished_at 2026-11-30T12:24:42.845567Z` and `duration_seconds 163.58365029998822`.
+- The re-judged run has `rejudged_from 2026-11-30T11:26:53.766102Z`, 150 records, and `rubric_version 1.2.0`.
+- `M-003` became correct, `L-008` became correct, `M-012` stayed incorrect.
+- `L-012` and `L-037` are incorrect with `valid_answer` in `criteria_failed`.
+- Exactly two stored answers were detected as malformed; no answer or tool event changed.
+- Human agreement on the three labelled cases moved from 1/3 to 3/3.
+- `--rejudge` called the judge without executing the answer graph.
+
+**What is missing**
+
+- No full benchmark was rerun, by instruction.
+- No second judge, no more than three human labels, and no repeat re-judgement were used to measure stability.
+- The original source run was not backfilled with wall-clock metadata; only new runs created by the changed runner carry it.
+- The rewritten expectations affect future runs; the re-judged records keep their stored `expected` values.
+
+**What is unverified**
+
+- The 119 correct and 31 incorrect verdicts under `1.2.0` are `llama3.2:latest` opinions, not independently verified facts.
+- The live weather observations in the stored run were not re-requested from the network.
+- The final malformed detector is syntax-based and was only checked on this stored run; novel answer shapes could evade it.
+- The three human labels were supplied for this task; no broader human adjudication was performed.
+
+**Risks found**
+
+- The first detector wrongly flagged prose such as `SLA (Service Level Agreement)`; that run was removed and the detector was narrowed to call-shaped syntax before final evidence.
+- The judge model is the same model family that produced the candidate answers, so self-evaluation bias remains.
+- `M-045` still records `error: tool loop limit reached` from the source run.
+- `L-012` and `L-037` remain malformed final answers in the stored data; detection does not repair the underlying agent behaviour.
+- Re-judging preserves old `expected` strings, so explanatory rubric wording, not the CSV rewrite, is what guided the fixed-answer verdicts in this run.
+
+**Decisions taken**
+
+- Kept every stored answer and tool event verbatim in the re-judged run; only annotations and judge results were added.
+- Made malformed answers fail deterministically with `valid_answer` instead of asking the model to decide whether a tool-call string is an answer.
+- Removed the erroneous first re-judged run from `results_log.json` before capturing final evidence rather than leaving a misleading extra run.
+- Added exactly two human-agreement tests and did not add tests elsewhere.
+- Did not adjust criteria after acceptance checks passed; the required M-003, M-012, L-008, L-012 and L-037 outcomes were reported from the stored data.
+- Kept the source `run_id` unchanged and gave the re-judged run its own timestamped id.
+- Did not commit, push, checkout or reset anything.
+
+**Known gaps**
+
+- No browser review, no random-sample human review, no second judge and no repeat runs.
+- No live-network verification of any stored observation.
+- No full benchmark execution after the expectation rewrite.
+- No backfill of metadata into older runs in `results_log.json`.
+
+**Final diff state**
+
+`git status --short` printed:
+
+```text
+ M data/benchmark.csv
+ M data/results_log.json
+ M docs/AUDIT_LOG.md
+ M src/evaluator/benchmark_runner.py
+ M src/evaluator/judge.py
+ M tests/test_judge.py
+?? data/human_labels.csv
+?? tests/test_human_agreement.py
+```
+
+`git diff --check` printed only line-ending warnings for `src/evaluator/judge.py` and `tests/test_judge.py` and produced no whitespace errors:
+
+```text
+warning: in the working copy of 'src/evaluator/judge.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_judge.py', LF will be replaced by CRLF the next time Git touches it
+```
+
+**Unproven claims**
+
+agreement with three human labels is not validation; it shows the judge moved towards human judgement on two cases and stayed right on one
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+fix(evaluator): align task expectations and detect malformed answers

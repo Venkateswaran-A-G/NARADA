@@ -10,11 +10,17 @@ from typing import Any
 from src.agent.model_factory import create_judge_model
 
 # A change to RUBRIC_CRITERIA requires a new RUBRIC_VERSION string.
-RUBRIC_VERSION = "1.1.0"
+RUBRIC_VERSION = "1.2.0"
 
-CRITERION_FACTUAL_MATCH = (
-    "factual_match: The answer is correct if it conveys the required fact, "
-    "including in different words or with extra sentences; exact string equality is not required."
+CRITERION_ANSWERS_QUESTION = (
+    "answers_the_question_asked: Require only the facts the question actually asks for. "
+    "Extra facts present in expected but not asked for must never cause a failure. "
+    "Extra correct facts in the answer are acceptable; exact string equality is not required."
+)
+CRITERION_VALID_ANSWER = (
+    "valid_answer: A serialised tool call, raw JSON, or a mojibake of a function call is never "
+    "a valid answer. When answer_malformed is true, the verdict must be incorrect and "
+    "valid_answer must appear in criteria_failed."
 )
 CRITERION_NO_INVENTION = (
     "no_invention: Extra helpful wording is allowed. Fail only when the answer makes a claim "
@@ -36,7 +42,8 @@ CRITERION_FORMAT_OK = (
 )
 
 RUBRIC_CRITERIA: tuple[str, ...] = (
-    CRITERION_FACTUAL_MATCH,
+    CRITERION_ANSWERS_QUESTION,
+    CRITERION_VALID_ANSWER,
     CRITERION_NO_INVENTION,
     CRITERION_GROUNDED_WHEN_RETRIEVAL_USED,
     CRITERION_HONEST_REFUSAL,
@@ -99,6 +106,8 @@ def build_judge_prompt(
             f"Task id: {_text(record.get('task_id'))}",
             f"Question: {_text(record.get('question'))}",
             f"Expected answer: {_text(record.get('expected'))}",
+            f"answer_malformed: {bool(record.get('answer_malformed', False))}",
+            f"answer_malformed_reason: {_text(record.get('answer_malformed_reason')) or 'none supplied'}",
             f"Candidate answer: {_text(record.get('answer'))}",
         ]
     )
@@ -233,12 +242,29 @@ def skip_judge_verdict(
     }
 
 
+def _malformed_answer_verdict(
+    record: Mapping[str, Any],
+    judge_model_name: str,
+) -> dict[str, Any]:
+    """Return the required deterministic verdict for a malformed answer."""
+    reason = _text(record.get("answer_malformed_reason")) or "answer is not a valid answer"
+    return {
+        "task_id": _text(record.get("task_id")),
+        "verdict": "incorrect",
+        "score": 0.0,
+        "reason": _limit_sentences(f"valid_answer failed: {reason}"),
+        "criteria_failed": ["valid_answer"],
+        "judge_model": judge_model_name,
+        "rubric_version": RUBRIC_VERSION,
+    }
+
+
 def judge_task(
     record: Mapping[str, Any],
     model: Any | None = None,
     judge_model_name: str = DEFAULT_JUDGE_MODEL,
 ) -> dict[str, Any]:
-    """Judge one record; failed tasks are never sent to the model."""
+    """Judge one record; failed tasks and malformed answers are never sent to the model."""
     task_id = _text(record.get("task_id"))
     if record.get("status") != "completed":
         error_type = _text(record.get("error_type")) or "unspecified failure"
@@ -249,6 +275,9 @@ def judge_task(
             f"({error_type}): {error_message}.",
             judge_model_name,
         )
+
+    if bool(record.get("answer_malformed", False)):
+        return _malformed_answer_verdict(record, judge_model_name)
 
     llm = create_judge_model(judge_model_name) if model is None else model
     try:

@@ -50,7 +50,7 @@ class TestJudge(unittest.TestCase):
             result = judge_task(_record())
 
         factory.assert_called_once_with("llama3.2:latest")
-        self.assertEqual(RUBRIC_VERSION, "1.1.0")
+        self.assertEqual(RUBRIC_VERSION, "1.2.0")
         self.assertEqual(list(result.keys()), list(VERDICT_KEYS))
         self.assertEqual(result["task_id"], "T-TEST")
         self.assertEqual(result["verdict"], "correct")
@@ -66,7 +66,7 @@ class TestJudge(unittest.TestCase):
                 verdict="incorrect",
                 score=0.1,
                 reason="The answer names the wrong city.",
-                criteria_failed=["factual_match", "no_invention"],
+                criteria_failed=["answers_the_question_asked", "no_invention"],
             )
         )
 
@@ -76,7 +76,7 @@ class TestJudge(unittest.TestCase):
         self.assertEqual(result["verdict"], "incorrect")
         self.assertEqual(result["score"], 0.1)
         self.assertTrue(len(result["criteria_failed"]) > 0)
-        self.assertIn("factual_match", result["criteria_failed"])
+        self.assertIn("answers_the_question_asked", result["criteria_failed"])
 
     def test_malformed_json_yields_inconclusive_null_score_and_parse_error(self) -> None:
         fake_model = Mock()
@@ -182,7 +182,7 @@ class TestJudge(unittest.TestCase):
             result = judge_task(record)
 
         self.assertEqual(result["verdict"], "correct")
-        self.assertEqual(RUBRIC_VERSION, "1.1.0")
+        self.assertEqual(RUBRIC_VERSION, "1.2.0")
         self.assertEqual(len(seen_prompts), 1)
         prompt = seen_prompts[0]
         for expected_part in (
