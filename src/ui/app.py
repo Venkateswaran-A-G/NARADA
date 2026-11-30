@@ -13,11 +13,13 @@ from typing import Any
 
 import streamlit as st
 
+from src.evaluator.comparison import compare_runs_by_id, two_column_rows
 from src.ui import charts, components, theme
 from src.ui.components import events_table_rows, retrieval_caption, verdict_caption
 
 DEFAULT_MODEL = components.DEFAULT_MODEL
 RESULTS_PATH = components.RESULTS_PATH
+FULL_COMPARISON_TASKS = 150
 
 
 def _run_ollama_list() -> str:
@@ -381,26 +383,41 @@ def _render_model_lab_tab() -> None:
         )
 
 
-def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
-    st.header("Comparison", icon=":material/compare_arrows:")
-    if len(runs) < 2:
-        st.info("At least two saved runs are required for comparison.")
-        return
+def _default_comparison_indices(runs: list[dict[str, Any]]) -> tuple[int, int]:
+    """Prefer the newest full run of each distinct model."""
+    selected: list[int] = []
+    seen_models: set[str] = set()
+    for index, run in enumerate(runs):
+        if components.run_task_count(run) < FULL_COMPARISON_TASKS:
+            continue
+        model = components._text(run.get("model_name")) or "unknown model"
+        if model in seen_models:
+            continue
+        seen_models.add(model)
+        selected.append(index)
+        if len(selected) == 2:
+            return selected[0], selected[1]
 
-    labels = [components.run_selector_label(run) for run in runs]
     full_indices = [
         index
         for index, run in enumerate(runs)
         if components.run_task_count(run) >= components.MIN_FULL_RUN_TASKS
     ]
     if len(full_indices) >= 2:
-        default_a, default_b = full_indices[0], full_indices[1]
-    elif full_indices:
-        default_a = full_indices[0]
-        default_b = 0 if default_a != 0 else 1
-    else:
-        default_a, default_b = 0, 1
+        return full_indices[0], full_indices[1]
+    if len(runs) < 2:
+        return 0, 0
+    return 0, 1
 
+
+def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
+    st.header("Comparison", icon=":material/compare_arrows:")
+    if len(runs) < 2:
+        st.info("At least two saved runs are required for comparison; the panel is disabled.")
+        return
+
+    labels = [components.run_selector_label(run) for run in runs]
+    default_a, default_b = _default_comparison_indices(runs)
     for key, default_index in (("compare_first", default_a), ("compare_second", default_b)):
         remembered = st.session_state.get(key)
         if remembered not in labels:
@@ -410,22 +427,40 @@ def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
     label_b = st.selectbox("Second run", options=labels, key="compare_second")
     run_a = runs[labels.index(label_a)]
     run_b = runs[labels.index(label_b)]
+    run_id_a = components._text(run_a.get("run_id"))
+    run_id_b = components._text(run_b.get("run_id"))
+    if not run_id_a or not run_id_b:
+        st.info("Both runs need a stored run id; the panel is disabled.")
+        return
+
+    comparison = compare_runs_by_id(run_id_a, run_id_b, results_path=RESULTS_PATH)
+    if not comparison["shared_judged_ids"]:
+        st.info("No tasks were judged in both selected runs; comparison panels are disabled.")
+        return
+
     records_a = run_a.get("records") if isinstance(run_a.get("records"), list) else []
     records_b = run_b.get("records") if isinstance(run_b.get("records"), list) else []
-    model_a = components._text(run_a.get("model_name")) or "unknown model"
-    model_b = components._text(run_b.get("model_name")) or "unknown model"
-    short_a = f"{model_a} ({components._text(run_a.get('run_id')) or 'unknown'})"
-    short_b = f"{model_b} ({components._text(run_b.get('run_id')) or 'unknown'})"
-
-    comparison = components.compare_runs(
-        run_a,
-        run_b,
-        components._text(run_a.get("run_id")) or "run A",
-        components._text(run_b.get("run_id")) or "run B",
-    )
-    shared_count = len(comparison["common_judged"])
+    first = comparison["a"]
+    second = comparison["b"]
+    short_a = f"{first['model_name']} ({run_id_a})"
+    short_b = f"{second['model_name']} ({run_id_b})"
+    shared_count = comparison["shared_judged_count"]
     shared_word = "task" if shared_count == 1 else "tasks"
     shared_text = f"{shared_count} {shared_word} shared and judged in both runs"
+
+    st.caption(f"Shared judged task count: {shared_count}.")
+    st.caption(
+        f"Decision split on shared tasks: first run {first['decided_by_rule']} rule / "
+        f"{first['decided_by_judge']} judge; second run {second['decided_by_rule']} rule / "
+        f"{second['decided_by_judge']} judge."
+    )
+    with st.container(border=True):
+        st.subheader("Two-model report")
+        st.dataframe(
+            two_column_rows(comparison),
+            hide_index=True,
+            alt="Two-model comparison of shared judged tasks and decision provenance",
+        )
 
     _show_chart(
         "comparison_verdicts",
@@ -439,7 +474,8 @@ def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
     )
 
     st.subheader("Written conclusion")
-    st.write(comparison["conclusion"])
+    for sentence in comparison["conclusion_sentences"]:
+        st.markdown(sentence)
     st.caption("Rule-based from stored records; no model was called for this comparison.")
 
 

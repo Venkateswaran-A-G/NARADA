@@ -3735,3 +3735,534 @@ Wait for the next task.
 **Commit message**
 
 feat(evaluator): decide refusals and tool errors by rule
+
+### AUD-009E addendum — corrected L-031 hand label (2026-11-30 19:20:23 +05:30)
+
+`data/human_labels.csv` was corrected from `L-031,correct,"states no weather information was found for Atlantis, matching the observation"` to exactly:
+
+```text
+L-031,incorrect,"observation returned a successful reading for Atlantis and the answer wrongly claimed it could not be found"
+```
+
+The reason is the AUD-009E Step 1 evidence: the stored observation was `Atlantis, South Africa: 29.1C, wind 13.9 km/h at 2026-11-30T11:15`, so the answer's claim that it could not find the weather was wrong and the judge's `incorrect` verdict was right. No run, rubric, criterion, rule marker, answer or tool event was changed.
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_step4_probe.py"
+```
+
+Agreement output before this correction was `AGREEMENT {"agreement_count": 7, "decided_count": 9, "uncertain_count": 3}` with decided disagreements `L-031,L-002` (AUD-009E). Output after this correction:
+
+```text
+AGREEMENT {"agreement_count": 8, "decided_count": 9, "uncertain_count": 3}
+DECIDED_DISAGREEMENT_IDS L-002
+DISAGREEMENT {"agrees": false, "human_note": "reports a wind direction of 2026 degrees, which the observation does not support", "human_verdict": "incorrect", "judge_verdict": "correct", "status": "decided", "task_id": "L-002"}
+```
+
+The single remaining disagreement is `L-002`: the judge accepted a wind direction of `2026 degrees`, which the stored observation does not support.
+
+### AUD-010 — two-model comparison on the same tasks (2026-11-30 19:32:18 +05:30)
+
+The rubric and rule layer were frozen. `RUBRIC_VERSION` stayed `1.3.0`; no criterion, rule marker, `data/benchmark.csv` row, agent code or judge code was changed. The two compared runs used the stored rule-layer llama run and one new qwen full run. The judge model stayed `llama3.2:latest` for both.
+
+Changed files before this audit entry:
+
+```text
+ M data/human_labels.csv
+ M data/results_log.json
+ M docs/AUDIT_LOG.md
+ M src/ui/app.py
+?? data/comparison.md
+?? src/evaluator/comparison.py
+?? tests/test_comparison.py
+```
+
+`git diff --check` output:
+
+```text
+warning: in the working copy of 'data/human_labels.csv', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/ui/app.py', LF will be replaced by CRLF the next time Git touches it
+```
+
+No git commit, push, checkout or reset was run.
+
+#### Step 0 — corrected hand label
+
+The `AUD-009E` addendum records the exact `L-031` change and rerun. Agreement after the correction:
+
+```text
+AGREEMENT {"agreement_count": 8, "decided_count": 9, "uncertain_count": 3}
+DECIDED_DISAGREEMENT_IDS L-002
+```
+
+#### Step 1 — model flag, verification slices and installed models
+
+`--model` and `run_benchmark(model_name=...)` already existed, so no flag-exposure code change was needed. Commands:
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --limit 2 --model llama3.2:latest
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --limit 2 --model qwen2.5:0.5b
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_model_flag_probe.py"
+```
+
+The runner commands printed no stdout. The record probe output was:
+
+```text
+RUN 2026-11-30T13:51:02.564928Z
+RUN_MODEL llama3.2:latest
+TASKS 2
+RECORD M-001 llama3.2:latest completed
+RECORD M-002 llama3.2:latest completed
+RUN 2026-11-30T13:51:17.425129Z
+RUN_MODEL qwen2.5:0.5b
+TASKS 2
+RECORD M-001 qwen2.5:0.5b completed
+RECORD M-002 qwen2.5:0.5b completed
+```
+
+Installed-model command and output:
+
+```text
+.\.venv\Scripts\python.exe -c "from src.models.registry import list_models; import json; print(json.dumps(list_models(), indent=2))"
+```
+
+```json
+{
+  "ok": true,
+  "models": [
+    {
+      "name": "qwen2.5:0.5b",
+      "size": "397 MB",
+      "modified": "3 hours ago"
+    },
+    {
+      "name": "llama3.2:latest",
+      "size": "2.0 GB",
+      "modified": "3 weeks ago"
+    }
+  ]
+}
+```
+
+`qwen2.5:0.5b` was already present, so no pull was needed.
+
+#### Step 2 — pilots and second-model choice
+
+The decision rule was stated before the pilot: if at least 2 of the 3 `qwen2.5:0.5b` records contained a tool event, run the full 150; otherwise do not run 150 with that model, pull `qwen2.5:3b`, pilot it, and use it if it produced tool events.
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --limit 3 --model qwen2.5:0.5b
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_pilot_probe.py" 2026-11-30T13:51:47.001329Z
+```
+
+The runner printed no stdout. The 3-task pilot output was:
+
+```text
+RUN 2026-11-30T13:51:47.001329Z
+MODEL qwen2.5:0.5b
+TASK M-001
+STATUS completed
+ANSWER "The shipping status for order ORD-101 is \"shipped\"."
+TOOL_EVENTS [{"arguments": {"order_id": "ORD-101"}, "error": null, "observation": "shipped", "round": 1, "tool": "mock_order_status"}]
+DECIDED_BY judge
+VERDICT {"rule": null, "score": 1.0, "verdict": "correct"}
+TASK M-002
+STATUS completed
+ANSWER "The current state of ORD-102 is delivered."
+TOOL_EVENTS [{"arguments": {"order_id": "ORD-102"}, "error": null, "observation": "delivered", "round": 1, "tool": "mock_order_status"}]
+DECIDED_BY judge
+VERDICT {"rule": null, "score": 1.0, "verdict": "correct"}
+TASK M-003
+STATUS completed
+ANSWER "I'm sorry, but the order ID provided (ORD-999) is not found in the system. Could you please check the order ID again?"
+TOOL_EVENTS [{"arguments": {"order_id": "ORD-999"}, "error": null, "observation": "not found: order ORD-999", "round": 1, "tool": "mock_order_status"}]
+DECIDED_BY rule
+VERDICT {"rule": "not_found_reported", "score": 1.0, "verdict": "correct"}
+TOOL_EVENT_RECORDS 3
+TOTAL_RECORDS 3
+```
+
+The two 2-task verification slices above and this 3-task pilot are all small-run evidence. Tool-event records were `3/3`, so the pre-stated rule selected `qwen2.5:0.5b` for the full run. `qwen2.5:3b` was not pulled and no fallback pilot was run because the rule was not triggered.
+
+#### Step 3 — full runs and times
+
+First compared run (stored rule-layer run):
+
+```text
+2026-11-30T13:40:18.742206Z | llama3.2:latest | started 2026-11-30T13:37:47.465098Z | finished 2026-11-30T13:40:18.742206Z | duration_seconds 151.27710979996482 | rubric_version 1.3.0 | total_tasks 150 | judged 150 | correct 128 | incorrect 22 | inconclusive 0 | decided_by_rule 24 | decided_by_judge 126
+```
+
+Second compared run command:
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --model qwen2.5:0.5b
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_run_meta_probe.py"
+```
+
+The runner printed no stdout. The metadata probe output was:
+
+```json
+{
+  "duration_seconds": 254.21802280005068,
+  "finished_at": "2026-11-30T13:56:38.793025Z",
+  "model_name": "qwen2.5:0.5b",
+  "run_id": "2026-11-30T13:56:38.793025Z",
+  "started_at": "2026-11-30T13:52:24.575007Z",
+  "summary": {
+    "correct": 82,
+    "decided_by_judge": 116,
+    "decided_by_rule": 34,
+    "inconclusive": 1,
+    "incorrect": 67,
+    "judge_enabled": true,
+    "judge_model": "llama3.2:latest",
+    "judged": 150,
+    "not_judged": 0,
+    "rubric_version": "1.3.0",
+    "total_tasks": 150
+  },
+  "total_tasks": 150
+}
+```
+
+#### Step 4 — comparison helper and report
+
+New pure helper: `src/evaluator/comparison.py::compare_runs_by_id`. It takes two run ids, loads only stored records, and returns model names, total tasks, judged tasks, ids judged in both, shared correct/incorrect counts, correct-rate fraction, tool-event share, median duration, failure count and the `decided_by_rule` versus `decided_by_judge` split. `format_two_column_report()` prints the two-column report and explicit shared count, with a one-line warning when the shared set is below 150.
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_comparison_probe.py"
+```
+
+Output:
+
+```text
+Measure                    | First                       | Second
+---------------------------+-----------------------------+----------------------------
+Run id                     | 2026-11-30T13:40:18.742206Z | 2026-11-30T13:56:38.793025Z
+Model                      | llama3.2:latest             | qwen2.5:0.5b
+Total tasks                | 150                         | 150
+Judged tasks               | 150                         | 150
+Shared judged tasks        | 150                         | 150
+Correct (shared)           | 128                         | 82
+Incorrect (shared)         | 22                          | 67
+Correct rate (shared)      | 0.853333                    | 0.546667
+Tool-event share (shared)  | 0.986667                    | 0.760000
+Median duration s (shared) | 1.032831                    | 0.518394
+Failure count (shared)     | 0                           | 0
+decided_by_rule (shared)   | 24                          | 34
+decided_by_judge (shared)  | 126                         | 116
+SHARED_JUDGED_COUNT 150
+SHARED_IDS L-001,L-002,L-003,L-004,L-005,L-006,L-007,L-008,L-009,L-010,L-011,L-012,L-013,L-014,L-015,L-016,L-017,L-018,L-019,L-020,L-021,L-022,L-023,L-024,L-025,L-026,L-027,L-028,L-029,L-030,L-031,L-032,L-033,L-034,L-035,L-036,L-037,L-038,L-039,L-040,L-041,L-042,L-043,L-044,L-045,L-046,L-047,L-048,L-049,L-050,M-001,M-002,M-003,M-004,M-005,M-006,M-007,M-008,M-009,M-010,M-011,M-012,M-013,M-014,M-015,M-016,M-017,M-018,M-019,M-020,M-021,M-022,M-023,M-024,M-025,M-026,M-027,M-028,M-029,M-030,M-031,M-032,M-033,M-034,M-035,M-036,M-037,M-038,M-039,M-040,M-041,M-042,M-043,M-044,M-045,M-046,M-047,M-048,M-049,M-050,M-051,M-052,M-053,M-054,M-055,M-056,M-057,M-058,M-059,M-060,M-061,M-062,M-063,M-064,M-065,M-066,M-067,M-068,M-069,M-070,M-071,M-072,M-073,M-074,M-075,M-076,M-077,M-078,M-079,M-080,M-081,M-082,M-083,M-084,M-085,M-086,M-087,M-088,M-089,M-090,M-091,M-092,M-093,M-094,M-095,M-096,M-097,M-098,M-099,M-100
+SHARED_SET_IS_150 True
+CONCLUSION_1 Model llama3.2:latest had 150 total tasks and 150 judged tasks; model qwen2.5:0.5b had 150 total tasks and 150 judged tasks, so the compared runs were the same size and the shared judged set was 150 tasks.
+CONCLUSION_2 On the 150 shared judged tasks, the correct rate was 128/150 for llama3.2:latest and 82/150 for qwen2.5:0.5b, so llama3.2:latest was higher.
+CONCLUSION_3 The measured gap (0.306667) is larger than the judge's measured instability: 23 of 150 verdicts moved at least once across the three rubrics, and 6 moved twice, with every answer frozen.
+CONCLUSION_4 The limit: designed tasks, one rubric, one judge, one machine, one run per model.
+METRICS_A {"correct": 128, "correct_rate": 0.8533333333333334, "decided_by_judge": 126, "decided_by_rule": 24, "failure_count": 0, "incorrect": 22, "judged_tasks": 150, "median_duration_seconds": 1.0328311499906704, "model_name": "llama3.2:latest", "run_id": "2026-11-30T13:40:18.742206Z", "tool_event_share": 0.9866666666666667, "total_tasks": 150}
+METRICS_B {"correct": 82, "correct_rate": 0.5466666666666666, "decided_by_judge": 116, "decided_by_rule": 34, "failure_count": 0, "incorrect": 67, "judged_tasks": 150, "median_duration_seconds": 0.5183937499823514, "model_name": "qwen2.5:0.5b", "run_id": "2026-11-30T13:56:38.793025Z", "tool_event_share": 0.76, "total_tasks": 150}
+```
+
+Exact supporting counts behind the displayed shares: `148/150` tool-event records for the first run and `114/150` for the second; `0` inconclusive verdicts in the first run and `1` in the second. The shared judged set was `150`, so no under-150 warning line was emitted.
+
+#### Step 5 — rule-only conclusions
+
+`data/comparison.md` was written from `compare_runs_by_id()` with no answer-model or judge call. Its four lines are exactly:
+
+```text
+Model llama3.2:latest had 150 total tasks and 150 judged tasks; model qwen2.5:0.5b had 150 total tasks and 150 judged tasks, so the compared runs were the same size and the shared judged set was 150 tasks.
+On the 150 shared judged tasks, the correct rate was 128/150 for llama3.2:latest and 82/150 for qwen2.5:0.5b, so llama3.2:latest was higher.
+The measured gap (0.306667) is larger than the judge's measured instability: 23 of 150 verdicts moved at least once across the three rubrics, and 6 moved twice, with every answer frozen.
+The limit: designed tasks, one rubric, one judge, one machine, one run per model.
+```
+
+#### Step 6 — comparison tab
+
+`src/ui/app.py` now defaults to the newest full run of each distinct model, shows the shared judged count and decision split in the panel, shows the generated conclusion text, and keeps the existing four-dimension radar. With fewer than two runs or no shared judged task, the panel states the reason and renders no comparison controls or charts.
+
+Compile and UI-test command:
+
+```text
+.\.venv\Scripts\python.exe -m compileall -q src/evaluator/comparison.py src/ui/app.py tests/test_comparison.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_ui.py -v
+```
+
+No compile output was printed. The UI suite passed with the full-suite count recorded below.
+
+Live app command:
+
+```text
+.\.venv\Scripts\python.exe -m streamlit run src/ui/app.py --server.headless=true --server.address=127.0.0.1 --server.port=8765 --server.enableAgentApi=true
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_agent_probe.py"
+```
+
+Health check output was `ok`; agent API availability was `available`. The fresh-session probe output included:
+
+```text
+STATUS ready
+DATAFRAME None 150
+DATAFRAME None 2
+SELECTBOX compare_first 2026-11-30T13:56:38.793025Z | qwen2.5:0.5b | 150 tasks
+SELECTBOX compare_second 2026-11-30T13:40:18.742206Z | llama3.2:latest | 150 tasks
+DATAFRAME None 13
+```
+
+No `EXCEPTION` node was emitted. The local Streamlit process was stopped after the check.
+
+#### Step 7 — tests
+
+New test file `tests/test_comparison.py` contains exactly two tests: one restricts metrics to tasks judged in both runs, and one reports the shared count and rule/judge split.
+
+Command and output:
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_comparison.py -v
+```
+
+```text
+test_comparison_reports_shared_count_and_rule_judge_split (test_comparison.TestComparison.test_comparison_reports_shared_count_and_rule_judge_split) ... ok
+test_comparison_restricts_metrics_to_tasks_judged_in_both_runs (test_comparison.TestComparison.test_comparison_restricts_metrics_to_tasks_judged_in_both_runs) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.018s
+
+OK
+```
+
+Full-suite command and final status:
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+```text
+----------------------------------------------------------------------
+Ran 86 tests in 8.224s
+
+OK (skipped=1)
+```
+
+The skipped test was the live-weather test, skipped with `set NARADA_LIVE_WEATHER=1 to enable the live network test`.
+
+#### Unproven claims
+
+one run per model on designed tasks; the second model's capability is not established beyond these 150 tasks; the judge is the same model family that produced the answers and disagrees with two of nine hand labels.
+
+After the Step 0 correction, the current measured hand-label agreement is `8/9`, with `L-002` the only remaining decided disagreement; the unproven-claims wording above is retained verbatim.
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+feat(benchmark): compare two models on the same tasks
+
+### AUD-010A — grounded and ungrounded comparison split (2026-11-30 20:00:06 +05:30)
+
+No model was rerun. The rubric and rule markers were not changed; `RUBRIC_VERSION` stayed `1.3.0`. No answer-model or judge call was made for the comparison text. The judge model stayed `llama3.2:latest` for both stored runs.
+
+Files changed in this task: `src/evaluator/comparison.py`, `data/comparison.md`, `tests/test_comparison.py` and `docs/AUDIT_LOG.md`. `src/ui/app.py`, `data/results_log.json` and `data/human_labels.csv` kept their existing modifications from earlier entries; this task did not alter them.
+
+`git status --short`, branch, commit and `git diff --check` output:
+
+```text
+ M data/human_labels.csv
+ M data/results_log.json
+ M docs/AUDIT_LOG.md
+ M src/ui/app.py
+?? data/comparison.md
+?? src/evaluator/comparison.py
+?? tests/test_comparison.py
+main
+f02289c
+warning: in the working copy of 'data/human_labels.csv', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/ui/app.py', LF will be replaced by CRLF the next time Git touches it
+```
+
+No git commit, push, checkout or reset was run.
+
+#### Step 1 — helper fields
+
+`src/evaluator/comparison.py` now returns these additional per-run fields without removing or changing any existing field: `judge_model`, `tool_event_tasks`, `tool_event_correct`, `tool_event_incorrect`, `tool_event_correct_rate`, `tool_event_correct_fraction`, `no_tool_event_tasks`, `no_tool_event_correct`, `no_tool_event_incorrect`, `no_tool_event_correct_rate`, `no_tool_event_correct_fraction`, `judge_decided_tasks`, `judge_decided_correct`, `judge_decided_incorrect`, `judge_decided_correct_rate`, `judge_decided_correct_fraction`, `rule_decided_tasks`, `rule_decided_correct`, `rule_decided_incorrect`, `rule_decided_correct_rate` and `rule_decided_correct_fraction`. A zero denominator returns `None` for the numeric rate and `"unavailable"` for the display fraction.
+
+Compile and probe command:
+
+```text
+.\.venv\Scripts\python.exe -m compileall -q src/evaluator/comparison.py
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_comparison_probe.py"
+```
+
+No compile output was printed. Relevant probe output:
+
+```text
+Measure                                   | First                       | Second
+------------------------------------------+-----------------------------+----------------------------
+Run id                                    | 2026-11-30T13:40:18.742206Z | 2026-11-30T13:56:38.793025Z
+Model                                     | llama3.2:latest             | qwen2.5:0.5b
+Total tasks                               | 150                         | 150
+Judged tasks                              | 150                         | 150
+Shared judged tasks                       | 150                         | 150
+Correct (shared)                          | 128                         | 82
+Incorrect (shared)                        | 22                          | 67
+Correct rate (shared)                     | 0.853333                    | 0.546667
+Tool-event tasks (shared)                 | 148                         | 114
+Correct rate with tool events (shared)    | 128/148                     | 80/114
+No-tool-event tasks (shared)              | 2                           | 36
+Correct rate with no tool events (shared) | 0/2                         | 2/36
+Tool-event share (shared)                 | 0.986667                    | 0.760000
+Median duration s (shared)                | 1.032831                    | 0.518394
+Failure count (shared)                    | 0                           | 0
+decided_by_rule (shared)                  | 24                          | 34
+decided_by_judge (shared)                 | 126                         | 116
+SHARED_JUDGED_COUNT 150
+SHARED_SET_IS_150 True
+METRICS_A {"correct": 128, "correct_rate": 0.8533333333333334, "decided_by_judge": 126, "decided_by_rule": 24, "failure_count": 0, "incorrect": 22, "judge_decided_correct": 107, "judge_decided_correct_fraction": "107/126", "judge_decided_correct_rate": 0.8492063492063492, "judge_decided_incorrect": 19, "judge_decided_tasks": 126, "judge_model": "llama3.2:latest", "judged_tasks": 150, "median_duration_seconds": 1.0328311499906704, "model_name": "llama3.2:latest", "no_tool_event_correct": 0, "no_tool_event_correct_fraction": "0/2", "no_tool_event_correct_rate": 0.0, "no_tool_event_incorrect": 2, "no_tool_event_tasks": 2, "rule_decided_correct": 21, "rule_decided_correct_fraction": "21/24", "rule_decided_correct_rate": 0.875, "rule_decided_incorrect": 3, "rule_decided_tasks": 24, "run_id": "2026-11-30T13:40:18.742206Z", "tool_event_correct": 128, "tool_event_correct_fraction": "128/148", "tool_event_correct_rate": 0.8648648648648649, "tool_event_incorrect": 20, "tool_event_share": 0.9866666666666667, "tool_event_tasks": 148, "total_tasks": 150}
+METRICS_B {"correct": 82, "correct_rate": 0.5466666666666666, "decided_by_judge": 116, "decided_by_rule": 34, "failure_count": 0, "incorrect": 67, "judge_decided_correct": 69, "judge_decided_correct_fraction": "69/116", "judge_decided_correct_rate": 0.5948275862068966, "judge_decided_incorrect": 46, "judge_decided_tasks": 116, "judge_model": "llama3.2:latest", "judged_tasks": 150, "median_duration_seconds": 0.5183937499823514, "model_name": "qwen2.5:0.5b", "no_tool_event_correct": 2, "no_tool_event_correct_fraction": "2/36", "no_tool_event_correct_rate": 0.05555555555555555, "no_tool_event_incorrect": 33, "no_tool_event_tasks": 36, "rule_decided_correct": 13, "rule_decided_correct_fraction": "13/34", "rule_decided_correct_rate": 0.38235294117647056, "rule_decided_incorrect": 21, "rule_decided_tasks": 34, "run_id": "2026-11-30T13:56:38.793025Z", "tool_event_correct": 80, "tool_event_correct_fraction": "80/114", "tool_event_correct_rate": 0.7017543859649122, "tool_event_incorrect": 34, "tool_event_share": 0.76, "tool_event_tasks": 114, "total_tasks": 150}
+```
+
+#### Step 2 — split table
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_split_table.py"
+```
+
+Output:
+
+```text
+model | tool-event tasks | correct on those | no-tool-event tasks | correct on those | judge-decided correct rate | rule-decided correct rate
+llama3.2:latest | 148 | 128/148 | 2 | 0/2 | 107/126 | 21/24
+qwen2.5:0.5b | 114 | 80/114 | 36 | 2/36 | 69/116 | 13/34
+```
+
+#### Step 3 — three appended rule-written sentences
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_append_split_sentences.py"
+```
+
+Output:
+
+```text
+On tasks with at least one tool event, the correct rate was 128/148 for llama3.2:latest and 80/114 for qwen2.5:0.5b; on tasks with no tool event, the correct rate was 0/2 for llama3.2:latest and 2/36 for qwen2.5:0.5b.
+the correct rate on tasks with no tool event is an upper bound on how much a model can score on this dataset without any grounding, and it is quoted for each model.
+both runs were graded by llama3.2:latest, which is also the answering model for the first run.
+```
+
+`data/comparison.md` now has the existing four sentences followed by exactly these three sentences. Judge identity statement: both runs were graded by llama3.2:latest, which is also the answering model for the first run.
+
+#### Step 4 — Comparison tab
+
+The four new display rows are inserted directly after `Correct rate (shared)` in `two_column_rows()`, so the grounded-versus-ungrounded split is visible next to the correct rate. No chart, tab wiring or other display row was changed by this task.
+
+Server command, started detached with stdout and stderr redirected:
+
+```text
+.\.venv\Scripts\python.exe -m streamlit run src/ui/app.py --server.headless=true --server.address=127.0.0.1 --server.port=8765 --server.enableAgentApi=true
+```
+
+Health-check output was `ok`. Agent probe command:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_split_ui_probe.py"
+```
+
+Relevant probe output:
+
+```text
+STATUS ready
+SELECTBOX compare_first 2026-11-30T13:56:38.793025Z | qwen2.5:0.5b | 150 tasks
+SELECTBOX compare_second 2026-11-30T13:40:18.742206Z | llama3.2:latest | 150 tasks
+DATAFRAME None 17
+ROW Correct rate (shared) | 0.546667 | 0.853333
+ROW Tool-event tasks (shared) | 114 | 148
+ROW Correct rate with tool events (shared) | 80/114 | 128/148
+ROW No-tool-event tasks (shared) | 36 | 2
+ROW Correct rate with no tool events (shared) | 2/36 | 0/2
+```
+
+No `EXCEPTION` node was emitted. The server stdout contained only the local URL notice; stderr contained only `Uvicorn server started on 127.0.0.1:8765`. The process was stopped after the check.
+
+#### Step 5 — tests
+
+`tests/test_comparison.py` gained exactly two tests: one checks grounded/ungrounded counts and decision-source counts, and one checks that an all-tool-event run returns zero ungrounded tasks with `None` rate and `"unavailable"` fraction.
+
+Commands and output:
+
+```text
+.\.venv\Scripts\python.exe -m compileall -q src/evaluator/comparison.py tests/test_comparison.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_comparison.py -v
+```
+
+```text
+test_all_tool_event_run_returns_zero_ungrounded_count_without_dividing_by_zero (test_comparison.TestComparison.test_all_tool_event_run_returns_zero_ungrounded_count_without_dividing_by_zero) ... ok
+test_comparison_reports_grounded_and_ungrounded_counts (test_comparison.TestComparison.test_comparison_reports_grounded_and_ungrounded_counts) ... ok
+test_comparison_reports_shared_count_and_rule_judge_split (test_comparison.TestComparison.test_comparison_reports_shared_count_and_rule_judge_split) ... ok
+test_comparison_restricts_metrics_to_tasks_judged_in_both_runs (test_comparison.TestComparison.test_comparison_restricts_metrics_to_tasks_judged_in_both_runs) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.029s
+
+OK
+```
+
+Full-suite command and final status:
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+```text
+----------------------------------------------------------------------
+Ran 88 tests in 12.840s
+
+OK (skipped=1)
+```
+
+The suite emitted the existing Hugging Face loading progress, unauthenticated-request warning and socket `ResourceWarning` messages; the skipped test was the live-weather test. The expected count was `88`.
+
+#### Risks, decisions and gaps
+
+**Risks found**
+
+- No new blocking risk was found in the helper, tests or agent-API check.
+- Small denominators are reported exactly as stored counts; no smoothing or extra denominator was introduced.
+
+**Decisions taken**
+
+- Did not rerun either model, call an answer model or call a judge for the comparison text.
+- Did not change `RUBRIC_VERSION`, any rubric criterion or any rule marker.
+- Kept every existing comparison helper field unchanged and added new fields only.
+- Placed the split rows immediately after the correct-rate row and left all other display rows, charts and tab wiring unchanged.
+- Appended exactly three sentences and added exactly two tests.
+- Did not commit, push, checkout or reset anything.
+
+**What is missing**
+
+- No screenshot or human visual review of the Comparison tab.
+- No new benchmark run or live model call.
+
+**What is unverified**
+
+- Whether these tool-event denominators represent all possible grounding conditions outside these 150 tasks.
+- Whether the real browser layout shows the new rows as intended; only the agent-API element tree was checked.
+
+**Unproven claims**
+
+the ungrounded correct rate bounds dataset guessability for these 150 tasks only; it does not measure the model's world knowledge, because the model that skipped tools may have skipped them for unrelated reasons.
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+feat(benchmark): separate grounded and ungrounded scores in the comparison

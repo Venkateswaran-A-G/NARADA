@@ -3,7 +3,7 @@ M-003,correct,"states the order was not found, matching the observation, and inv
 M-012,incorrect,"says delivered, but the observation and expected fact give the 2026-10-30 return"
 L-008,correct,"question asks only for wind speed; the answer gives 3.0 km/h from the observation"
 M-039,correct,"states no information was found for the SKU, matching the not found observation"
-L-031,correct,"states no weather information was found for Atlantis, matching the observation"
+L-031,incorrect,"observation returned a successful reading for Atlantis and the answer wrongly claimed it could not be found"
 L-039,correct,"states no information was found for Bigfoot Hollow, matching the observation"
 M-045,incorrect,"the answer is the tool error string, so no answer was produced"
 L-002,incorrect,"reports a wind direction of 2026 degrees, which the observation does not support"
