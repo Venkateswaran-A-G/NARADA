@@ -50,6 +50,7 @@ class TestJudge(unittest.TestCase):
             result = judge_task(_record())
 
         factory.assert_called_once_with("llama3.2:latest")
+        self.assertEqual(RUBRIC_VERSION, "1.1.0")
         self.assertEqual(list(result.keys()), list(VERDICT_KEYS))
         self.assertEqual(result["task_id"], "T-TEST")
         self.assertEqual(result["verdict"], "correct")
@@ -148,6 +149,52 @@ class TestJudge(unittest.TestCase):
             self.assertIn(expected_part, prompt)
         for criterion in judge.RUBRIC_CRITERIA:
             self.assertIn(criterion, prompt)
+
+    def test_prompt_contains_tool_event_observations(self) -> None:
+        record = _record(
+            tool_events=[
+                {
+                    "tool": "mock_order_status",
+                    "arguments": {"order_id": "ORD-999"},
+                    "observation": "not found: order ORD-999",
+                    "round": 1,
+                    "error": None,
+                },
+                {
+                    "tool": "mock_refund_status",
+                    "arguments": {"refund_id": "RF-999"},
+                    "observation": "not found: refund RF-999",
+                    "round": 2,
+                    "error": None,
+                },
+            ]
+        )
+        seen_prompts = []
+
+        def call_through(prompt):
+            seen_prompts.append(prompt)
+            return SimpleNamespace(content=_judge_response())
+
+        fake_model = Mock()
+        fake_model.invoke.side_effect = call_through
+
+        with patch.object(judge, "create_judge_model", return_value=fake_model):
+            result = judge_task(record)
+
+        self.assertEqual(result["verdict"], "correct")
+        self.assertEqual(RUBRIC_VERSION, "1.1.0")
+        self.assertEqual(len(seen_prompts), 1)
+        prompt = seen_prompts[0]
+        for expected_part in (
+            "Tool events:",
+            "mock_order_status",
+            '{"order_id": "ORD-999"}',
+            "not found: order ORD-999",
+            "mock_refund_status",
+            '{"refund_id": "RF-999"}',
+            "not found: refund RF-999",
+        ):
+            self.assertIn(expected_part, prompt)
 
 
 if __name__ == "__main__":

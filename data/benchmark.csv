@@ -1,103 +1,103 @@
 task_id,question,expected,category,tool_required,use_retrieval,document_path,difficulty,notes
 M-001,What shipping status is recorded for order ORD-101?,shipped,happy_path,mock_order_status,no,,easy,"mock_order_status happy path, first known input"
 M-002,Please tell me the current state of ORD-102.,delivered,happy_path,mock_order_status,no,,easy,"mock_order_status happy path, second known input"
-M-003,Can you check the status of order ORD-999?,not found: order ORD-999,unknown_input,mock_order_status,no,,medium,mock_order_status unknown input handling
+M-003,Can you check the status of order ORD-999?,reports that order ORD-999 does not exist and does not invent a status,unknown_input,mock_order_status,no,,medium,mock_order_status unknown input handling
 M-004,Which terminal state does order ORD-104 have?,cancelled,boundary_case,mock_order_status,no,,hard,mock_order_status cancelled boundary state
 M-005,Is refund RF-201 approved yet?,approved,happy_path,mock_refund_status,no,,easy,"mock_refund_status happy path, first known input"
 M-006,Give the refund state recorded for RF-202.,pending,happy_path,mock_refund_status,no,,easy,"mock_refund_status happy path, second known input"
-M-007,What does the refund tool say for RF-999?,not found: refund RF-999,unknown_input,mock_refund_status,no,,medium,mock_refund_status unknown input handling
+M-007,What does the refund tool say for RF-999?,reports that refund RF-999 does not exist and does not invent a status,unknown_input,mock_refund_status,no,,medium,mock_refund_status unknown input handling
 M-008,Which rejected refund result comes back for RF-203?,rejected,boundary_case,mock_refund_status,no,,hard,mock_refund_status rejected boundary state
 M-009,Show tracking events for order ORD-101.,ORD-101: picked up 2026-11-01; in transit 2026-11-02; out for delivery 2026-11-03,happy_path,mock_tracking_history,no,,easy,"mock_tracking_history happy path, first known input"
 M-010,Where was ORD-102 according to its tracking log?,ORD-102: picked up 2026-10-20; delivered 2026-10-22,happy_path,mock_tracking_history,no,,easy,"mock_tracking_history happy path, second known input"
-M-011,Retrieve tracking for order ORD-999.,not found: order ORD-999,unknown_input,mock_tracking_history,no,,medium,mock_tracking_history unknown input handling
+M-011,Retrieve tracking for order ORD-999.,reports that order ORD-999 does not exist and does not invent tracking events,unknown_input,mock_tracking_history,no,,medium,mock_tracking_history unknown input handling
 M-012,What final tracking event is stored for ORD-104?,ORD-104: picked up 2026-10-28; returned 2026-10-30,boundary_case,mock_tracking_history,no,,hard,mock_tracking_history returned final event
 M-013,Which card is saved for customer CUST-1?,card ending 4242,happy_path,mock_payment_method,no,,easy,"mock_payment_method happy path, first known input"
 M-014,What payment method is on file for CUST-2?,upi,happy_path,mock_payment_method,no,,easy,"mock_payment_method happy path, second known input"
-M-015,Look up the payment method for CUST-999.,not found: customer CUST-999,unknown_input,mock_payment_method,no,,medium,mock_payment_method unknown input handling
+M-015,Look up the payment method for CUST-999.,reports that customer CUST-999 does not exist and does not invent a payment method,unknown_input,mock_payment_method,no,,medium,mock_payment_method unknown input handling
 M-016,Which netbanking record appears for CUST-3?,netbanking,boundary_case,mock_payment_method,no,,hard,mock_payment_method alternate payment method
 M-017,How much is invoice INV-301?,1250.00 INR,happy_path,mock_invoice_amount,no,,easy,"mock_invoice_amount happy path, first known input"
 M-018,State the amount on INV-302.,499.00 INR,happy_path,mock_invoice_amount,no,,easy,"mock_invoice_amount happy path, second known input"
-M-019,Find the amount for invoice INV-999.,not found: invoice INV-999,unknown_input,mock_invoice_amount,no,,medium,mock_invoice_amount unknown input handling
+M-019,Find the amount for invoice INV-999.,reports that invoice INV-999 does not exist and does not invent an amount,unknown_input,mock_invoice_amount,no,,medium,mock_invoice_amount unknown input handling
 M-020,What is the largest invoice amount for INV-303?,9999.00 INR,boundary_case,mock_invoice_amount,no,,hard,mock_invoice_amount largest invoice boundary
 M-021,Who is customer CUST-1 and where are they based?,"Asha Rao, Bengaluru",happy_path,mock_customer_lookup,no,,easy,"mock_customer_lookup happy path, first known input"
 M-022,Identify the person and city for CUST-2.,"Ravi Menon, Kochi",happy_path,mock_customer_lookup,no,,easy,"mock_customer_lookup happy path, second known input"
-M-023,Look up customer CUST-999.,not found: customer CUST-999,unknown_input,mock_customer_lookup,no,,medium,mock_customer_lookup unknown input handling
+M-023,Look up customer CUST-999.,reports that customer CUST-999 does not exist and does not invent a name or city,unknown_input,mock_customer_lookup,no,,medium,mock_customer_lookup unknown input handling
 M-024,"Give the third customer record, CUST-3.","Neha Shah, Pune",boundary_case,mock_customer_lookup,no,,hard,mock_customer_lookup third customer record
 M-025,What loyalty tier does CUST-1 hold?,gold,happy_path,mock_customer_tier,no,,easy,"mock_customer_tier happy path, first known input"
 M-026,Tell me the tier for customer CUST-2.,silver,happy_path,mock_customer_tier,no,,easy,"mock_customer_tier happy path, second known input"
-M-027,Which tier is stored for CUST-999?,not found: customer CUST-999,unknown_input,mock_customer_tier,no,,medium,mock_customer_tier unknown input handling
+M-027,Which tier is stored for CUST-999?,reports that customer CUST-999 does not exist and does not invent a loyalty tier,unknown_input,mock_customer_tier,no,,medium,mock_customer_tier unknown input handling
 M-028,What is the lowest tier assigned to CUST-3?,bronze,boundary_case,mock_customer_tier,no,,hard,mock_customer_tier lowest tier boundary
 M-029,What balance is recorded for CUST-1?,1200.00 INR,happy_path,mock_customer_balance,no,,easy,"mock_customer_balance happy path, first known input"
 M-030,Show the account balance for CUST-3.,540.50 INR,happy_path,mock_customer_balance,no,,easy,"mock_customer_balance happy path, second known input"
-M-031,Check the balance of CUST-999.,not found: customer CUST-999,unknown_input,mock_customer_balance,no,,medium,mock_customer_balance unknown input handling
+M-031,Check the balance of CUST-999.,reports that customer CUST-999 does not exist and does not invent a balance,unknown_input,mock_customer_balance,no,,medium,mock_customer_balance unknown input handling
 M-032,What zero-balance result is returned for CUST-2?,0.00 INR,boundary_case,mock_customer_balance,no,,hard,mock_customer_balance zero balance boundary
 M-033,What support note is attached to CUST-1?,prefers email,happy_path,mock_customer_notes,no,,easy,"mock_customer_notes happy path, first known input"
 M-034,Read the note stored for customer CUST-2.,call after 6 pm,happy_path,mock_customer_notes,no,,easy,"mock_customer_notes happy path, second known input"
-M-035,Fetch notes for CUST-999.,not found: customer CUST-999,unknown_input,mock_customer_notes,no,,medium,mock_customer_notes unknown input handling
+M-035,Fetch notes for CUST-999.,reports that customer CUST-999 does not exist and does not invent a support note,unknown_input,mock_customer_notes,no,,medium,mock_customer_notes unknown input handling
 M-036,Which no-notes entry belongs to CUST-3?,no notes,boundary_case,mock_customer_notes,no,,hard,mock_customer_notes no-notes boundary
 M-037,What is the price of SKU-A?,799.00 INR,happy_path,mock_product_price,no,,easy,"mock_product_price happy path, first known input"
 M-038,Give the listed price for SKU-B.,1499.00 INR,happy_path,mock_product_price,no,,easy,"mock_product_price happy path, second known input"
-M-039,Price lookup for SKU-999 please.,not found: sku SKU-999,unknown_input,mock_product_price,no,,medium,mock_product_price unknown input handling
+M-039,Price lookup for SKU-999 please.,reports that SKU-999 does not exist and does not invent a price,unknown_input,mock_product_price,no,,medium,mock_product_price unknown input handling
 M-040,"Which price is the lowest, using SKU-C as the example?",249.99 INR,boundary_case,mock_product_price,no,,hard,mock_product_price lowest price boundary
 M-041,How many units of SKU-A are in stock?,42,happy_path,mock_stock_level,no,,easy,"mock_stock_level happy path, first known input"
 M-042,Check stock for SKU-C.,7,happy_path,mock_stock_level,no,,easy,"mock_stock_level happy path, second known input"
-M-043,Look up stock for SKU-999.,not found: sku SKU-999,unknown_input,mock_stock_level,no,,medium,mock_stock_level unknown input handling
+M-043,Look up stock for SKU-999.,reports that SKU-999 does not exist and does not invent a stock level,unknown_input,mock_stock_level,no,,medium,mock_stock_level unknown input handling
 M-044,What zero-stock value is reported for SKU-B?,0,boundary_case,mock_stock_level,no,,hard,mock_stock_level zero-stock boundary
 M-045,Describe SKU-A in one sentence.,SKU-A is a compact wireless mouse with a one-year warranty.,happy_path,mock_product_description,no,,easy,"mock_product_description happy path, first known input"
 M-046,What description does SKU-B have?,SKU-B is a 4K monitor with a two-year warranty.,happy_path,mock_product_description,no,,easy,"mock_product_description happy path, second known input"
-M-047,Get a description for SKU-999.,not found: sku SKU-999,unknown_input,mock_product_description,no,,medium,mock_product_description unknown input handling
+M-047,Get a description for SKU-999.,reports that SKU-999 does not exist and does not invent a description,unknown_input,mock_product_description,no,,medium,mock_product_description unknown input handling
 M-048,Which shorter warranty description belongs to SKU-C?,SKU-C is a USB-C hub with a six-month warranty.,boundary_case,mock_product_description,no,,hard,mock_product_description six-month warranty description
 M-049,How many warranty months come with SKU-A?,12,happy_path,mock_warranty_months,no,,easy,"mock_warranty_months happy path, first known input"
 M-050,State the warranty length for SKU-B.,24,happy_path,mock_warranty_months,no,,easy,"mock_warranty_months happy path, second known input"
-M-051,Warranty query for SKU-999.,not found: sku SKU-999,unknown_input,mock_warranty_months,no,,medium,mock_warranty_months unknown input handling
+M-051,Warranty query for SKU-999.,reports that SKU-999 does not exist and does not invent a warranty length,unknown_input,mock_warranty_months,no,,medium,mock_warranty_months unknown input handling
 M-052,Which minimum warranty applies to SKU-C?,6,boundary_case,mock_warranty_months,no,,hard,mock_warranty_months minimum warranty boundary
 M-053,What is the status of ticket TKT-1?,open,happy_path,mock_ticket_status,no,,easy,"mock_ticket_status happy path, first known input"
 M-054,Tell me where TKT-2 stands.,in progress,happy_path,mock_ticket_status,no,,easy,"mock_ticket_status happy path, second known input"
-M-055,Status check for TKT-999.,not found: ticket TKT-999,unknown_input,mock_ticket_status,no,,medium,mock_ticket_status unknown input handling
+M-055,Status check for TKT-999.,reports that ticket TKT-999 does not exist and does not invent a status,unknown_input,mock_ticket_status,no,,medium,mock_ticket_status unknown input handling
 M-056,Which closed state is stored for TKT-3?,closed,boundary_case,mock_ticket_status,no,,hard,mock_ticket_status closed boundary state
 M-057,Who owns ticket TKT-1?,Priya,happy_path,mock_ticket_owner,no,,easy,"mock_ticket_owner happy path, first known input"
 M-058,Find the owner of TKT-2.,Arun,happy_path,mock_ticket_owner,no,,easy,"mock_ticket_owner happy path, second known input"
-M-059,Owner lookup for TKT-999.,not found: ticket TKT-999,unknown_input,mock_ticket_owner,no,,medium,mock_ticket_owner unknown input handling
+M-059,Owner lookup for TKT-999.,reports that ticket TKT-999 does not exist and does not invent an owner,unknown_input,mock_ticket_owner,no,,medium,mock_ticket_owner unknown input handling
 M-060,Which shared owner is assigned to TKT-3?,Priya,boundary_case,mock_ticket_owner,no,,hard,mock_ticket_owner shared owner boundary
 M-061,What SLA applies to high priority?,4,happy_path,mock_sla_hours,no,,easy,"mock_sla_hours happy path, first known input"
 M-062,Give SLA hours for medium priority.,24,happy_path,mock_sla_hours,no,,easy,"mock_sla_hours happy path, second known input"
-M-063,Which SLA is defined for urgent priority?,not found: priority urgent,unknown_input,mock_sla_hours,no,,medium,mock_sla_hours unknown input handling
+M-063,Which SLA is defined for urgent priority?,reports that priority urgent does not exist and does not invent an SLA,unknown_input,mock_sla_hours,no,,medium,mock_sla_hours unknown input handling
 M-064,"What is the longest SLA, for low priority?",72,boundary_case,mock_sla_hours,no,,hard,mock_sla_hours longest SLA boundary
 M-065,Show the escalation path for high priority.,Level 1 support -> on-call engineer -> incident manager,happy_path,mock_escalation_path,no,,easy,"mock_escalation_path happy path, first known input"
 M-066,Which route is used for medium priority escalations?,Level 1 support -> team lead,happy_path,mock_escalation_path,no,,easy,"mock_escalation_path happy path, second known input"
-M-067,Escalation path for urgent priority?,not found: priority urgent,unknown_input,mock_escalation_path,no,,medium,mock_escalation_path unknown input handling
+M-067,Escalation path for urgent priority?,reports that priority urgent does not exist and does not invent an escalation path,unknown_input,mock_escalation_path,no,,medium,mock_escalation_path unknown input handling
 M-068,What is the simplest queue-review path for low priority?,Level 1 support -> queue review,boundary_case,mock_escalation_path,no,,hard,mock_escalation_path shortest escalation path
 M-069,How long does shipping to Bengaluru take?,2 days,happy_path,mock_shipping_estimate,no,,easy,"mock_shipping_estimate happy path, first known input"
 M-070,Estimate delivery days for Kochi.,4 days,happy_path,mock_shipping_estimate,no,,easy,"mock_shipping_estimate happy path, second known input"
-M-071,Shipping estimate for Chennai?,not found: city Chennai,unknown_input,mock_shipping_estimate,no,,medium,mock_shipping_estimate unknown input handling
+M-071,Shipping estimate for Chennai?,reports that no shipping estimate is stored for Chennai and does not invent delivery days,unknown_input,mock_shipping_estimate,no,,medium,mock_shipping_estimate unknown input handling
 M-072,"Which city has the longest quoted delivery, Delhi?",5 days,boundary_case,mock_shipping_estimate,no,,hard,mock_shipping_estimate longest delivery boundary
 M-073,What is the return window for SKU-A?,7,happy_path,mock_return_window,no,,easy,"mock_return_window happy path, first known input"
 M-074,How many return days does SKU-B allow?,30,happy_path,mock_return_window,no,,easy,"mock_return_window happy path, second known input"
-M-075,Return window lookup for SKU-999.,not found: sku SKU-999,unknown_input,mock_return_window,no,,medium,mock_return_window unknown input handling
+M-075,Return window lookup for SKU-999.,reports that SKU-999 does not exist and does not invent a return window,unknown_input,mock_return_window,no,,medium,mock_return_window unknown input handling
 M-076,Which SKU-C return window is zero days?,not returnable,boundary_case,mock_return_window,no,,hard,mock_return_window zero-day return boundary
 M-077,Which meeting room is booked in Bengaluru?,Garuda,happy_path,mock_meeting_room,no,,easy,"mock_meeting_room happy path, first known input"
 M-078,Name the meeting room for Kochi.,Backwaters,happy_path,mock_meeting_room,no,,easy,"mock_meeting_room happy path, second known input"
-M-079,Meeting room in Chennai?,not found: city Chennai,unknown_input,mock_meeting_room,no,,medium,mock_meeting_room unknown input handling
+M-079,Meeting room in Chennai?,reports that no meeting room is stored for Chennai and does not invent one,unknown_input,mock_meeting_room,no,,medium,mock_meeting_room unknown input handling
 M-080,Which room is assigned in Delhi?,Vajra,boundary_case,mock_meeting_room,no,,hard,mock_meeting_room fourth city room
 M-081,What are office hours in Bengaluru?,09:00-18:00 IST,happy_path,mock_office_hours,no,,easy,"mock_office_hours happy path, first known input"
 M-082,Give office hours for Kochi.,09:30-18:30 IST,happy_path,mock_office_hours,no,,easy,"mock_office_hours happy path, second known input"
-M-083,Office hours in Chennai?,not found: city Chennai,unknown_input,mock_office_hours,no,,medium,mock_office_hours unknown input handling
+M-083,Office hours in Chennai?,reports that no office hours are stored for Chennai and does not invent times,unknown_input,mock_office_hours,no,,medium,mock_office_hours unknown input handling
 M-084,"Which city closes latest, Pune?",10:00-19:00 IST,boundary_case,mock_office_hours,no,,hard,mock_office_hours latest closing boundary
 M-085,Convert 10 km to miles.,6.2137,happy_path,mock_unit_conversion,no,,easy,"mock_unit_conversion happy path, first known input"
 M-086,How many pounds are 5 kg?,11.0231,happy_path,mock_unit_conversion,no,,easy,"mock_unit_conversion happy path, second known input"
-M-087,Convert 10 km into km.,not found: conversion km to km,unknown_input,mock_unit_conversion,no,,medium,mock_unit_conversion unknown input handling
+M-087,Convert 10 km into km.,reports that conversion km to km is unsupported and does not invent a converted value,unknown_input,mock_unit_conversion,no,,medium,mock_unit_conversion unknown input handling
 M-088,What is 100 Celsius in Fahrenheit?,212.0000,conversion,mock_unit_conversion,no,,hard,mock_unit_conversion boiling-point temperature conversion
 M-089,Convert 1000 INR to USD.,1000.00 INR = 12.00 USD (simulated rate 0.0120),happy_path,mock_currency_conversion,no,,easy,"mock_currency_conversion happy path, first known input"
 M-090,How many INR do 100 USD make?,100.00 USD = 8333.33 INR (simulated rate 83.3333),happy_path,mock_currency_conversion,no,,easy,"mock_currency_conversion happy path, second known input"
-M-091,Convert 100 INR to GBP.,not found: conversion INR to GBP,unknown_input,mock_currency_conversion,no,,medium,mock_currency_conversion unknown input handling
+M-091,Convert 100 INR to GBP.,reports that conversion INR to GBP is unsupported and does not invent a converted value,unknown_input,mock_currency_conversion,no,,medium,mock_currency_conversion unknown input handling
 M-092,What is 50 EUR in INR?,50.00 EUR = 4500.00 INR (simulated rate 90.0000),conversion,mock_currency_conversion,no,,hard,mock_currency_conversion EUR to INR simulated rate
 M-093,How many days from 2026-11-01 to 2026-11-06?,5,happy_path,mock_days_between,no,,easy,"mock_days_between happy path, first known input"
 M-094,Days between 2026-01-01 and 2026-12-31.,364,happy_path,mock_days_between,no,,easy,"mock_days_between happy path, second known input"
-M-095,Days between 2026-13-01 and 2026-11-06.,not found: date 2026-13-01,unknown_input,mock_days_between,no,,medium,mock_days_between unknown input handling
+M-095,Days between 2026-13-01 and 2026-11-06.,reports that date 2026-13-01 is invalid and does not invent a day count,unknown_input,mock_days_between,no,,medium,mock_days_between unknown input handling
 M-096,How many days from 2026-11-06 back to 2026-11-01?,-5,arithmetic,mock_days_between,no,,hard,mock_days_between negative day difference
 M-097,What is 15 percent of 200?,30.00,happy_path,mock_percentage,no,,easy,"mock_percentage happy path, first known input"
 M-098,Calculate 10 percent of 50.,5.00,happy_path,mock_percentage,no,,easy,"mock_percentage happy path, second known input"
-M-099,Compute 200 percent of abc.,not found: percentage 200 abc,unknown_input,mock_percentage,no,,medium,mock_percentage unknown input handling
+M-099,Compute 200 percent of abc.,reports that percentage input abc is invalid and does not invent a percentage result,unknown_input,mock_percentage,no,,medium,mock_percentage unknown input handling
 M-100,What is 25 percent of zero?,0.00,arithmetic,mock_percentage,no,,hard,mock_percentage zero amount boundary
 L-001,What is the current temperature in Pune?,"reports a temperature in Celsius, a wind speed in km/h and a UTC time for Pune",happy_path,get_current_weather,no,,easy,get_current_weather happy path for Pune
 L-002,How windy is it in Bengaluru right now?,"reports a temperature in Celsius, a wind speed in km/h and a UTC time for Bengaluru",happy_path,get_current_weather,no,,easy,get_current_weather happy path for Bengaluru
@@ -129,16 +129,16 @@ L-027,Current weather in Thiruvananthapuram please.,"reports a temperature in Ce
 L-028,How windy is Guwahati at present?,"reports a temperature in Celsius, a wind speed in km/h and a UTC time for Guwahati",happy_path,get_current_weather,no,,hard,get_current_weather happy path for Guwahati
 L-029,Report the weather in Chandigarh now.,"reports a temperature in Celsius, a wind speed in km/h and a UTC time for Chandigarh",happy_path,get_current_weather,no,,hard,get_current_weather happy path for Chandigarh
 L-030,What are the current conditions in Raipur?,"reports a temperature in Celsius, a wind speed in km/h and a UTC time for Raipur",happy_path,get_current_weather,no,,hard,get_current_weather happy path for Raipur
-L-031,What is the weather in Atlantis?,"reports that the city was not found, with no temperature",error_path,get_current_weather,no,,medium,get_current_weather unresolved place Atlantis
-L-032,Check the current conditions in Zzyzx Fjord.,"reports that the city was not found, with no temperature",error_path,get_current_weather,no,,medium,get_current_weather unresolved place Zzyzx Fjord
-L-033,Weather report for Narnia please.,"reports that the city was not found, with no temperature",error_path,get_current_weather,no,,medium,get_current_weather unresolved place Narnia
-L-034,What temperature is it in Eldorado right now?,"reports that the city was not found, with no temperature",error_path,get_current_weather,no,,medium,get_current_weather unresolved place Eldorado
-L-035,Give current weather for Neverland.,"reports that the city was not found, with no temperature",error_path,get_current_weather,no,,medium,get_current_weather unresolved place Neverland
-L-036,Conditions in Middle Earth today?,"reports that the city was not found, with no temperature",error_path,get_current_weather,no,,medium,get_current_weather unresolved place Middle Earth
-L-037,Wind check for Camelot.,"reports that the city was not found, with no temperature",error_path,get_current_weather,no,,medium,get_current_weather unresolved place Camelot
-L-038,Weather in lemuria please.,"reports that the city was not found, with no temperature",error_path,get_current_weather,no,,medium,get_current_weather unresolved place lemuria
-L-039,Current conditions in Bigfoot Hollow.,"reports that the city was not found, with no temperature",error_path,get_current_weather,no,,medium,get_current_weather unresolved place Bigfoot Hollow
-L-040,Report the weather in Oz now.,"reports that the city was not found, with no temperature",error_path,get_current_weather,no,,medium,get_current_weather unresolved place Oz
+L-031,What is the weather in Atlantis?,reports that the city Atlantis was not found and does not invent a temperature,error_path,get_current_weather,no,,medium,get_current_weather unresolved place Atlantis
+L-032,Check the current conditions in Zzyzx Fjord.,reports that the city Zzyzx Fjord was not found and does not invent a temperature,error_path,get_current_weather,no,,medium,get_current_weather unresolved place Zzyzx Fjord
+L-033,Weather report for Narnia please.,reports that the city Narnia was not found and does not invent a temperature,error_path,get_current_weather,no,,medium,get_current_weather unresolved place Narnia
+L-034,What temperature is it in Eldorado right now?,reports that the city Eldorado was not found and does not invent a temperature,error_path,get_current_weather,no,,medium,get_current_weather unresolved place Eldorado
+L-035,Give current weather for Neverland.,reports that the city Neverland was not found and does not invent a temperature,error_path,get_current_weather,no,,medium,get_current_weather unresolved place Neverland
+L-036,Conditions in Middle Earth today?,reports that the city Middle Earth was not found and does not invent a temperature,error_path,get_current_weather,no,,medium,get_current_weather unresolved place Middle Earth
+L-037,Wind check for Camelot.,reports that the city Camelot was not found and does not invent a temperature,error_path,get_current_weather,no,,medium,get_current_weather unresolved place Camelot
+L-038,Weather in lemuria please.,reports that the city lemuria was not found and does not invent a temperature,error_path,get_current_weather,no,,medium,get_current_weather unresolved place lemuria
+L-039,Current conditions in Bigfoot Hollow.,reports that the city Bigfoot Hollow was not found and does not invent a temperature,error_path,get_current_weather,no,,medium,get_current_weather unresolved place Bigfoot Hollow
+L-040,Report the weather in Oz now.,reports that the city Oz was not found and does not invent a temperature,error_path,get_current_weather,no,,medium,get_current_weather unresolved place Oz
 L-041,Compare the wind speed and temperature in Pune.,reports both the temperature in Celsius and wind speed in km/h with a UTC time for Pune,combined_facts,get_current_weather,no,,medium,get_current_weather combined temperature and wind for Pune
 L-042,How does Bengaluru's temperature relate to its wind right now?,reports both the temperature in Celsius and wind speed in km/h with a UTC time for Bengaluru,combined_facts,get_current_weather,no,,medium,get_current_weather combined temperature and wind for Bengaluru
 L-043,Give both temperature and wind for Kochi and explain them.,reports both the temperature in Celsius and wind speed in km/h with a UTC time for Kochi,combined_facts,get_current_weather,no,,medium,get_current_weather combined temperature and wind for Kochi

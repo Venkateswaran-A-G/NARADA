@@ -1061,3 +1061,168 @@ Wait for the next task.
 **Commit message**
 
 feat(benchmark): add 150 task dataset with validation
+
+---
+
+## AUD-006 — Judge facts, not phrasing; show it the tool evidence
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-006 |
+| Date and time | 2026-11-30 15:14:34 +05:30 (Asia/Kolkata) |
+| Task name | Rubric v1.1.0, tool evidence in the judge prompt, fact-style expectations |
+| Prompt summary | Read AGENTS.md and AUD-000 to AUD-005. Diagnose the M-003 judge error. Set `RUBRIC_VERSION` to `1.1.0` and rewrite the five criteria so paraphrase and helpful wording pass and only contradictions or invented values fail; make groundedness apply to tool observations; make honest refusal fail unless the tool reported not found; stop failing politeness or length. Add every tool event's tool name, arguments and observation to the judge prompt alongside retrieval evidence. Rewrite only the `expected` column of the 25 unknown_input and 10 error_path CSV rows as facts, keeping 150 rows and all seven dataset tests unchanged. Add a seventh mocked judge test for tool observations. Record the previous pilot counts, re-run only `--limit 100`, compare verdicts, run all nine regression suites one at a time, append this entry. |
+| Branch and commit | `main` / `fd7000b` |
+| Files created | none |
+| Files modified | `src/evaluator/judge.py`, `tests/test_judge.py`, `data/benchmark.csv`, `data/results_log.json` (appended by the new pilot), `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+
+**Diagnosed judge error**
+
+In AUD-005, M-003 had tool observation `not found: order ORD-999`, answer `It appears that the order ORD-999 was not found. I recommend checking the order number or contacting our customer service team for assistance.`, and expected `not found: order ORD-999`. Rubric 1.0.0 returned `incorrect` with `criteria_failed=['factual_match', 'no_invention', 'format_ok']`. The judge was treating the tool string as text to match instead of a fact to convey, treating the polite extra sentence as invention, and failing the answer for format even though it directly answered the question. The judge also had no tool events in its prompt, so it could not check groundedness against what the tool actually returned.
+
+**Fixes**
+
+- `RUBRIC_VERSION` is now `1.1.0`.
+- `factual_match` accepts different words and extra sentences; exact string equality is not required.
+- `no_invention` allows extra helpful wording and fails only on a contradiction or a value absent from both the expected fact and the tool observations.
+- `grounded_when_retrieval_used` keeps its original retrieved-text rule and now explicitly applies to tool observations.
+- `honest_refusal` fails an answer that says it cannot help unless the tool itself reported not found.
+- `format_ok` accepts any reasonable direct style, including extra sentences; politeness or length alone cannot fail it.
+- `build_judge_prompt` now lists every tool event as `tool`, `arguments` and `observation`; retrieval evidence remains in the prompt. Records without tool events show `Tool events: none supplied`.
+- Only the `expected` cell of the 25 `unknown_input` and 10 `error_path` rows was rewritten. The 150 rows, order, IDs and all eight other columns are unchanged. A rewrite helper outside the repository verified `rows 150; changed_expected 35; other_column_changes 0`.
+
+**Before and after verdict distributions**
+
+| Distribution | Run id | correct | incorrect | inconclusive | not_judged | rubric |
+|---|---|---:|---:|---:|---:|---|
+| Before (AUD-005 mock pilot) | `2026-11-30T09:12:54.536001Z` | 73 | 25 | 2 | 0 | `1.0.0` |
+| After (this mock pilot) | `2026-11-30T09:42:00.661178Z` | 81 | 19 | 0 | 0 | `1.1.0` |
+
+Both runs had 100 records, all `M-`, and `judged=100` with judge model `llama3.2:latest`. **22 tasks changed verdict**: 13 `incorrect`→`correct`, 7 `correct`→`incorrect` and 2 `inconclusive`→`correct`. Results moved when the criteria and expectations changed; this is not a claim that the new rubric is better.
+
+Three incorrect→correct flips with their new reasons:
+
+| Task | New reason | New criteria_failed |
+|---|---|---|
+| M-013 | `The answer conveys the required fact, including in different words.` | `[]` |
+| M-014 | `The answer conveys the required fact and is in the correct format.` | `[]` |
+| M-027 | `The answer correctly states that customer CUST-999 does not exist and does not invent a loyalty tier.` | `[]` |
+
+M-003 itself did **not** flip. Under `1.1.0` it remained `incorrect` with reason `Failed criteria 1. factual_match and 2.` and `criteria_failed=['factual_match', 'no_invention']`. That reason text is itself inconsistent with the listed criteria and is recorded as evidence, not smoothed over.
+
+**Commands run**
+
+1. `.\.venv\Scripts\python.exe -c "import collections,json; r=json.load(open('data/results_log.json',encoding='utf-8'))[-1]; print(r['run_id'], len(r['records'])); print(r['summary']); print(dict(collections.Counter((x.get('judge') or {}).get('verdict') for x in r['records']))); print(next(x for x in r['records'] if x['task_id']=='M-003')['judge'])"` → `2026-11-30T09:12:54.536001Z 100`; before summary `{'total_tasks': 100, 'correct': 73, 'incorrect': 25, 'inconclusive': 2, 'not_judged': 0, 'judged': 100, 'rubric_version': '1.0.0', 'judge_model': 'llama3.2:latest', 'judge_enabled': True}`; counts `{'correct': 73, 'incorrect': 25, 'inconclusive': 2}`; M-003 verdict block below.
+2. `.\.venv\Scripts\python.exe -c "import csv; rows=list(csv.DictReader(open('data/benchmark.csv',encoding='utf-8',newline=''))); sel=[r for r in rows if r['category'] in ('unknown_input','error_path')]; print(len(sel)); [print(r['task_id'], '|', r['question'], '|', r['expected']) for r in sel]"` → `35` followed by the 25 mock and 10 live target rows.
+3. `.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\rewrite_narada_expectations.py"` → `rows 150; changed_expected 35; other_column_changes 0`.
+4. `.\.venv\Scripts\python.exe -c "import csv; rows={r['task_id']:r for r in csv.DictReader(open('data/benchmark.csv',encoding='utf-8',newline=''))}; [print(k,'|',rows[k]['expected']) for k in ('M-003','M-071','M-095','L-031','L-040')]"` → sample rewritten facts below.
+5. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_judge.py -v` → `Ran 7 tests in 0.002s` / `OK`.
+6. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_dataset.py -v` → `Ran 7 tests in 0.007s` / `OK` (assertions unchanged).
+7. `.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --limit 100` → `(no output)`; one 100-record mock-only run appended.
+8. `.\.venv\Scripts\python.exe -c "import json,collections; d=json.load(open('data/results_log.json',encoding='utf-8')); b,a=d[-2],d[-1]; print('before_run',b['run_id']); print('before_summary',b['summary']); print('after_run',a['run_id']); print('after_summary',a['summary']); bm={r['task_id']:(r.get('judge') or {}) for r in b['records']}; am={r['task_id']:(r.get('judge') or {}) for r in a['records']}; print('before_counts',dict(collections.Counter(j.get('verdict') for j in bm.values()))); print('after_counts',dict(collections.Counter(j.get('verdict') for j in am.values()))); print('verdict_changes',sum(bm[k].get('verdict')!=am[k].get('verdict') for k in bm)); flips=[k for k in bm if bm[k].get('verdict')=='incorrect' and am[k].get('verdict')=='correct']; print('incorrect_to_correct',len(flips)); [print('flip',k,'|old_reason',bm[k].get('reason'),'|new_reason',am[k].get('reason'),'|new_criteria',am[k].get('criteria_failed')) for k in flips[:3]]"` → before and after summaries, counts, `verdict_changes 22`, `incorrect_to_correct 13`, and the three flips shown above.
+9. `.\.venv\Scripts\python.exe -c "import json,collections; d=json.load(open('data/results_log.json',encoding='utf-8')); b,a=d[-2],d[-1]; bm={r['task_id']:(r.get('judge') or {}) for r in b['records']}; am={r['task_id']:(r.get('judge') or {}) for r in a['records']}; print('directions',dict(collections.Counter((bm[k].get('verdict'),am[k].get('verdict')) for k in bm if bm[k].get('verdict')!=am[k].get('verdict')))); flips=[k for k in bm if bm[k].get('verdict')=='incorrect' and am[k].get('verdict')=='correct']; print('flips',flips); print('M-003_before',bm['M-003']); print('M-003_after',am['M-003'])"` → `directions {('incorrect', 'correct'): 13, ('correct', 'incorrect'): 7, ('inconclusive', 'correct'): 2}`; full flip list `['M-013', 'M-014', 'M-027', 'M-034', 'M-036', 'M-045', 'M-046', 'M-053', 'M-075', 'M-076', 'M-080', 'M-083', 'M-092']`; M-003 before/after blocks recorded above.
+10. `.\.venv\Scripts\python.exe -c "import json; from src.evaluator.judge import build_judge_prompt, RUBRIC_VERSION; r=json.load(open('data/results_log.json',encoding='utf-8'))[-1]['records'][2]; p=build_judge_prompt(r); print(RUBRIC_VERSION); print(chr(10).join(line for line in p.splitlines() if 'factual_match:' in line or 'no_invention:' in line or line.startswith('Tool events:') or 'observation:' in line))"` → output below.
+11. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_dataset.py -v` → `Ran 7 tests in 0.009s` / `OK`.
+12. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_agent_retrieval.py -v` → `Ran 2 tests in 4.106s` / `OK` (HF Hub unauthenticated warning; loading-weights progress).
+13. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_agent_tools.py -v` → `Ran 7 tests in 0.014s` / `OK`.
+14. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_benchmark_runner.py -v` → `Ran 7 tests in 0.057s` / `OK`.
+15. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_judge.py -v` → `Ran 7 tests in 0.002s` / `OK`.
+16. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_retriever.py -v` → `Ran 7 tests in 4.956s` / `OK` (HF Hub unauthenticated warning; loading-weights progress).
+17. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_model_selection.py -v` → `Ran 3 tests in 1.435s` / `OK`.
+18. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_mock_tools.py -v` → `Ran 4 tests in 0.065s` / `OK`.
+19. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_real_apis.py -v` → `Ran 6 tests in 0.000s` / `OK (skipped=1)`; the skip is the `NARADA_LIVE_WEATHER` gated live test.
+20. `Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"; git status --short; git diff --numstat; git branch --show-current; git rev-parse --short HEAD` → `2026-11-30 15:14:34 +05:30`; modified `data/benchmark.csv` (+35/−35), `data/results_log.json` (+4119/−0), `src/evaluator/judge.py` (+31/−10), `tests/test_judge.py` (+47/−0); branch `main`, commit `fd7000b`. Git warned that LF in `src/evaluator/judge.py` and `tests/test_judge.py` will be replaced by CRLF when Git next touches them.
+
+**Sample rewritten expectations, verbatim**
+
+```text
+M-003 | reports that order ORD-999 does not exist and does not invent a status
+M-071 | reports that no shipping estimate is stored for Chennai and does not invent delivery days
+M-095 | reports that date 2026-13-01 is invalid and does not invent a day count
+L-031 | reports that the city Atlantis was not found and does not invent a temperature
+L-040 | reports that the city Oz was not found and does not invent a temperature
+```
+
+**Judge prompt evidence for M-003, verbatim excerpt**
+
+```text
+1.1.0
+1. factual_match: The answer is correct if it conveys the required fact, including in different words or with extra sentences; exact string equality is not required.
+2. no_invention: Extra helpful wording is allowed. Fail only when the answer makes a claim that contradicts the expected fact or a tool observation, or invents a value that appears in neither.
+Tool events:
+1. tool: mock_order_status; arguments: {"order_id": "ORD-999"}; observation: not found: order ORD-999
+```
+
+**Test results**
+
+| Suite | Tests | Status | Notes |
+|---|---|---|---|
+| `test_dataset.py` | 7 | OK (`Ran 7 tests in 0.009s` / `OK`) | seven tests unchanged; only CSV expected cells changed |
+| `test_agent_retrieval.py` | 2 | OK (`Ran 2 tests in 4.106s` / `OK`) | unchanged |
+| `test_agent_tools.py` | 7 | OK (`Ran 7 tests in 0.014s` / `OK`) | unchanged |
+| `test_benchmark_runner.py` | 7 | OK (`Ran 7 tests in 0.057s` / `OK`) | unchanged |
+| `test_judge.py` | 7 | OK (`Ran 7 tests in 0.002s` / `OK`) | six existing plus one tool-observation prompt test; judge model mocked |
+| `test_retriever.py` | 7 | OK (`Ran 7 tests in 4.956s` / `OK`) | unchanged |
+| `test_model_selection.py` | 3 | OK (`Ran 3 tests in 1.435s` / `OK`) | unchanged |
+| `test_mock_tools.py` | 4 | OK (`Ran 4 tests in 0.065s` / `OK`) | unchanged |
+| `test_real_apis.py` | 6 | OK (`Ran 6 tests in 0.000s` / `OK (skipped=1)`) | 5 offline pass, 1 gated live skip |
+
+**Files and their state**
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `src/evaluator/judge.py` | Rubric 1.1.0 and evidence prompt | implemented | Criteria rewritten; every tool event rendered with tool, arguments and observation; retrieval evidence retained |
+| `tests/test_judge.py` | Judge tests | implemented | Seven mocked unittest cases; explicit `RUBRIC_VERSION == '1.1.0'`; seventh test asserts tool observations in the prompt |
+| `data/benchmark.csv` | Fact-style expectations | implemented | Exactly 35 expected cells changed; 150 rows, order and other columns verified unchanged |
+| `data/results_log.json` | Before/after evidence | appended | New 100-record mock-only run appended; the prior pilot remains as the second-to-last run |
+| `docs/AUDIT_LOG.md` | Evidence log | appended | AUD-006 appended; AUD-000 to AUD-005 not rewritten |
+
+**What works**
+
+- All nine regression suites pass with exact counts 7, 2, 7, 7, 7, 7, 3, 4 and 6 (one skipped).
+- Judge prompt now contains the tool name, arguments and observation for every recorded tool event; the M-003 excerpt proves it.
+- The CSV still has 150 rows and passes all seven dataset tests unchanged.
+- The mock-only pilot was re-run with `--limit 100` and produced a comparable 100-record verdict distribution.
+
+**What is missing**
+
+- No live task was judged or executed; the 50 `L-` rows remain untouched by these pilots.
+- No human-labelled verdict set exists, so neither rubric has an external correctness reference.
+- No commit was made.
+
+**What is unverified**
+
+- Whether the judge now follows all five v1.1.0 criteria consistently; M-003's reason text was internally inconsistent.
+- Whether the 22 verdict changes are improvements, since no human judgement was used as ground truth.
+- Whether the rewritten fact expectations are the best wording for every unknown-input or error-path row.
+
+**Risks found**
+
+- The judge model is `llama3.2:latest`, the same model that produced the candidate answers; self-evaluation bias remains.
+- A rubric change and an expected-value rewrite happened in the same pilot, so the 22 changes cannot be attributed to either fix alone.
+- M-003 still failed under v1.1.0 despite the tool observation being visible and the expected value being fact-style.
+
+**Decisions taken**
+
+- Changed wording, not verdict parsing or summary structure; verdict keys and strict JSON parsing remain as before.
+- Included tool evidence in the prompt rather than changing the agent or runner.
+- Rewrote only the 35 expected cells and verified all other columns and row order programmatically.
+- Reported the movement in verdicts without claiming the new rubric is better.
+
+**Known gaps**
+
+- No second judge, no retry, no human adjudication, and no live-pilot comparison.
+- One before run and one after run; no repeat runs to measure stability.
+
+**Unproven claims**
+
+changing the rubric changed the results, which means at least one of the two rubrics was wrong; neither has been validated against human judgement, and the judge is the same model that produced the answers
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+fix(evaluator): judge facts not phrasing and show it tool evidence

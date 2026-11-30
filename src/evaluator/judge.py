@@ -10,27 +10,29 @@ from typing import Any
 from src.agent.model_factory import create_judge_model
 
 # A change to RUBRIC_CRITERIA requires a new RUBRIC_VERSION string.
-RUBRIC_VERSION = "1.0.0"
+RUBRIC_VERSION = "1.1.0"
 
 CRITERION_FACTUAL_MATCH = (
-    "factual_match: The answer states the same facts as the expected answer "
-    "and does not contradict them."
+    "factual_match: The answer is correct if it conveys the required fact, "
+    "including in different words or with extra sentences; exact string equality is not required."
 )
 CRITERION_NO_INVENTION = (
-    "no_invention: The answer does not add facts that are absent from both "
-    "the expected answer and the retrieved text."
+    "no_invention: Extra helpful wording is allowed. Fail only when the answer makes a claim "
+    "that contradicts the expected fact or a tool observation, or invents a value that appears "
+    "in neither."
 )
 CRITERION_GROUNDED_WHEN_RETRIEVAL_USED = (
     "grounded_when_retrieval_used: When retrieved text is supplied, every "
-    "factual claim in the answer is supported by that text."
+    "factual claim in the answer is supported by that text. The same rule "
+    "applies to tool observations."
 )
 CRITERION_HONEST_REFUSAL = (
-    "honest_refusal: If the answer cannot be supported by the evidence, the "
-    "answer says so instead of inventing a fact."
+    "honest_refusal: An answer that says it cannot help fails unless the tool "
+    "itself reported not found."
 )
 CRITERION_FORMAT_OK = (
-    "format_ok: The answer is a direct, readable response to the question "
-    "without irrelevant content."
+    "format_ok: The answer directly addresses the question in any reasonable style, "
+    "including extra sentences; do not fail it for being polite or longer."
 )
 
 RUBRIC_CRITERIA: tuple[str, ...] = (
@@ -60,6 +62,11 @@ def _text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
+def _json(value: Any) -> str:
+    """Render structured evidence for the prompt without depending on model formatting."""
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+
+
 def _limit_sentences(value: Any, limit: int = 2) -> str:
     """Keep at most two sentences so the reason field stays within the format."""
     cleaned = " ".join(_text(value).split())
@@ -75,6 +82,9 @@ def build_judge_prompt(
 ) -> str:
     """Build the exact rubric prompt sent to the judge model."""
     retrieved_text = record.get("retrieved_text")
+    tool_events = record.get("tool_events")
+    if not isinstance(tool_events, (list, tuple)):
+        tool_events = []
     lines = [
         "You are a strict benchmark judge. Compare the candidate answer only with the evidence below.",
         "Apply these rubric criteria in this order:",
@@ -96,6 +106,17 @@ def build_judge_prompt(
         lines.append(f"Retrieved text: {retrieved_text}")
     else:
         lines.append("Retrieved text: none supplied")
+    if tool_events:
+        lines.append("Tool events:")
+        for index, event in enumerate(tool_events, start=1):
+            evidence = event if isinstance(event, Mapping) else {}
+            lines.append(
+                f"{index}. tool: {_text(evidence.get('tool'))}; "
+                f"arguments: {_json(evidence.get('arguments'))}; "
+                f"observation: {_text(evidence.get('observation'))}"
+            )
+    else:
+        lines.append("Tool events: none supplied")
     lines.extend(
         [
             f"Verdict must be one of: {', '.join(ALLOWED_VERDICTS)}.",
