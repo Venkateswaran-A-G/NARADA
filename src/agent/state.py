@@ -10,3 +10,5 @@ class State(TypedDict):
     document_path: NotRequired[str]
     retrieval_score: NotRequired[float]
     retrieval_floor: NotRequired[float]
+    retrieved_text: NotRequired[str]
+    retrieved_text_truncated: NotRequired[bool]

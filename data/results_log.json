@@ -52,5 +52,200 @@
         "retrieval_floor": null
       }
     ]
+  },
+  {
+    "run_id": "2026-11-30T08:17:29.104358Z",
+    "model_name": "llama3.2:latest",
+    "records": [
+      {
+        "task_id": "T-001",
+        "question": "What is the capital of France?",
+        "expected": "Paris",
+        "category": "plain_answer",
+        "tool_required": "",
+        "difficulty": "easy",
+        "status": "completed",
+        "answer": "The capital of France is Paris.",
+        "model_name": "llama3.2:latest",
+        "error_type": null,
+        "error_message": null,
+        "duration_seconds": 6.251635299995542,
+        "retrieval_score": null,
+        "retrieval_floor": null,
+        "retrieved_text": null,
+        "retrieved_text_truncated": false,
+        "judge": {
+          "task_id": "T-001",
+          "verdict": "correct",
+          "score": 1.0,
+          "reason": "The answer states the same facts as the expected answer and does not contradict them.",
+          "criteria_failed": [],
+          "judge_model": "llama3.2:latest",
+          "rubric_version": "1.0.0"
+        }
+      },
+      {
+        "task_id": "T-002",
+        "question": "Which tool stores vectors and finds similar information?",
+        "expected": "Qdrant stores vectors and finds similar information.",
+        "category": "retrieval",
+        "tool_required": "",
+        "difficulty": "easy",
+        "status": "completed",
+        "answer": "Qdrant.",
+        "model_name": "llama3.2:latest",
+        "error_type": null,
+        "error_message": null,
+        "duration_seconds": 2.360221199982334,
+        "retrieval_score": 0.6503890313265077,
+        "retrieval_floor": 0.3,
+        "retrieved_text": "Qdrant stores vectors and finds similar information.",
+        "retrieved_text_truncated": false,
+        "judge": {
+          "task_id": "T-002",
+          "verdict": "correct",
+          "score": 1.0,
+          "reason": "The answer matches the expected answer and is supported by the retrieved text.",
+          "criteria_failed": [],
+          "judge_model": "llama3.2:latest",
+          "rubric_version": "1.0.0"
+        }
+      },
+      {
+        "task_id": "T-003",
+        "question": "Which tool stores vectors in a missing document?",
+        "expected": "retrieval failure recorded",
+        "category": "error_path",
+        "tool_required": "",
+        "difficulty": "easy",
+        "status": "failed",
+        "answer": null,
+        "model_name": "unknown",
+        "error_type": "FileNotFoundError",
+        "error_message": "[WinError 2] The system cannot find the file specified: 'D:\\\\NARADA\\\\data\\\\docs\\\\missing.txt'",
+        "duration_seconds": 0.0016478000034112483,
+        "retrieval_score": null,
+        "retrieval_floor": null,
+        "retrieved_text": null,
+        "retrieved_text_truncated": false,
+        "judge": {
+          "task_id": "T-003",
+          "verdict": "not_judged",
+          "score": null,
+          "reason": "Not judged: task status is failed (FileNotFoundError): [WinError 2] The system cannot find the file specified: 'D:\\\\NARADA\\\\data\\\\docs\\\\missing.txt'.",
+          "criteria_failed": [],
+          "judge_model": "llama3.2:latest",
+          "rubric_version": "1.0.0"
+        }
+      }
+    ],
+    "summary": {
+      "total_tasks": 3,
+      "correct": 2,
+      "incorrect": 0,
+      "inconclusive": 0,
+      "not_judged": 1,
+      "judged": 2,
+      "rubric_version": "1.0.0",
+      "judge_model": "llama3.2:latest"
+    }
+  },
+  {
+    "run_id": "2026-11-30T08:29:52.038147Z",
+    "model_name": "llama3.2:latest",
+    "records": [
+      {
+        "task_id": "T-001",
+        "question": "What is the capital of France?",
+        "expected": "Paris",
+        "category": "plain_answer",
+        "tool_required": "",
+        "difficulty": "easy",
+        "status": "completed",
+        "answer": "The capital of France is Paris.",
+        "model_name": "llama3.2:latest",
+        "error_type": null,
+        "error_message": null,
+        "duration_seconds": 0.6307264000060968,
+        "retrieval_score": null,
+        "retrieval_floor": null,
+        "retrieved_text": null,
+        "retrieved_text_truncated": false,
+        "judge": {
+          "task_id": "T-001",
+          "verdict": "correct",
+          "score": 1.0,
+          "reason": "The answer states the same facts as the expected answer and does not contradict them.",
+          "criteria_failed": [],
+          "judge_model": "llama3.2:latest",
+          "rubric_version": "1.0.0"
+        }
+      },
+      {
+        "task_id": "T-002",
+        "question": "Which tool stores vectors and finds similar information?",
+        "expected": "Qdrant stores vectors and finds similar information.",
+        "category": "retrieval",
+        "tool_required": "",
+        "difficulty": "easy",
+        "status": "completed",
+        "answer": "Qdrant.",
+        "model_name": "llama3.2:latest",
+        "error_type": null,
+        "error_message": null,
+        "duration_seconds": 2.168476799997734,
+        "retrieval_score": 0.6503890313265077,
+        "retrieval_floor": 0.3,
+        "retrieved_text": "Qdrant stores vectors and finds similar information.",
+        "retrieved_text_truncated": false,
+        "judge": {
+          "task_id": "T-002",
+          "verdict": "correct",
+          "score": 1.0,
+          "reason": "The answer matches the expected answer and is supported by the retrieved text.",
+          "criteria_failed": [],
+          "judge_model": "llama3.2:latest",
+          "rubric_version": "1.0.0"
+        }
+      },
+      {
+        "task_id": "T-003",
+        "question": "Which tool stores vectors in a missing document?",
+        "expected": "retrieval failure recorded",
+        "category": "error_path",
+        "tool_required": "",
+        "difficulty": "easy",
+        "status": "failed",
+        "answer": null,
+        "model_name": "unknown",
+        "error_type": "FileNotFoundError",
+        "error_message": "[WinError 2] The system cannot find the file specified: 'D:\\\\NARADA\\\\data\\\\docs\\\\missing.txt'",
+        "duration_seconds": 0.0008550000202376395,
+        "retrieval_score": null,
+        "retrieval_floor": null,
+        "retrieved_text": null,
+        "retrieved_text_truncated": false,
+        "judge": {
+          "task_id": "T-003",
+          "verdict": "not_judged",
+          "score": null,
+          "reason": "Not judged: task status is failed (FileNotFoundError): [WinError 2] The system cannot find the file specified: 'D:\\\\NARADA\\\\data\\\\docs\\\\missing.txt'.",
+          "criteria_failed": [],
+          "judge_model": "llama3.2:latest",
+          "rubric_version": "1.0.0"
+        }
+      }
+    ],
+    "summary": {
+      "total_tasks": 3,
+      "correct": 2,
+      "incorrect": 0,
+      "inconclusive": 0,
+      "not_judged": 1,
+      "judged": 2,
+      "rubric_version": "1.0.0",
+      "judge_model": "llama3.2:latest",
+      "judge_enabled": true
+    }
   }
 ]

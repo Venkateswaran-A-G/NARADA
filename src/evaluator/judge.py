@@ -1,1 +1,261 @@
-#Write your code
+"""Rubric-based LLM judge for completed benchmark tasks."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping
+from typing import Any
+
+from src.agent.model_factory import create_judge_model
+
+# A change to RUBRIC_CRITERIA requires a new RUBRIC_VERSION string.
+RUBRIC_VERSION = "1.0.0"
+
+CRITERION_FACTUAL_MATCH = (
+    "factual_match: The answer states the same facts as the expected answer "
+    "and does not contradict them."
+)
+CRITERION_NO_INVENTION = (
+    "no_invention: The answer does not add facts that are absent from both "
+    "the expected answer and the retrieved text."
+)
+CRITERION_GROUNDED_WHEN_RETRIEVAL_USED = (
+    "grounded_when_retrieval_used: When retrieved text is supplied, every "
+    "factual claim in the answer is supported by that text."
+)
+CRITERION_HONEST_REFUSAL = (
+    "honest_refusal: If the answer cannot be supported by the evidence, the "
+    "answer says so instead of inventing a fact."
+)
+CRITERION_FORMAT_OK = (
+    "format_ok: The answer is a direct, readable response to the question "
+    "without irrelevant content."
+)
+
+RUBRIC_CRITERIA: tuple[str, ...] = (
+    CRITERION_FACTUAL_MATCH,
+    CRITERION_NO_INVENTION,
+    CRITERION_GROUNDED_WHEN_RETRIEVAL_USED,
+    CRITERION_HONEST_REFUSAL,
+    CRITERION_FORMAT_OK,
+)
+
+DEFAULT_JUDGE_MODEL = "llama3.2:latest"
+ALLOWED_VERDICTS: tuple[str, ...] = ("correct", "incorrect", "inconclusive")
+NOT_JUDGED = "not_judged"
+VERDICT_KEYS: tuple[str, ...] = (
+    "task_id",
+    "verdict",
+    "score",
+    "reason",
+    "criteria_failed",
+    "judge_model",
+    "rubric_version",
+)
+SUMMARY_COUNT_KEYS: tuple[str, ...] = (*ALLOWED_VERDICTS, NOT_JUDGED)
+
+
+def _text(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+def _limit_sentences(value: Any, limit: int = 2) -> str:
+    """Keep at most two sentences so the reason field stays within the format."""
+    cleaned = " ".join(_text(value).split())
+    if not cleaned:
+        return ""
+    parts = re.split(r"(?<=[.!?])\s+", cleaned)
+    return " ".join(parts[:limit])
+
+
+def build_judge_prompt(
+    record: Mapping[str, Any],
+    judge_model_name: str = DEFAULT_JUDGE_MODEL,
+) -> str:
+    """Build the exact rubric prompt sent to the judge model."""
+    retrieved_text = record.get("retrieved_text")
+    lines = [
+        "You are a strict benchmark judge. Compare the candidate answer only with the evidence below.",
+        "Apply these rubric criteria in this order:",
+    ]
+    lines.extend(
+        f"{index}. {criterion}"
+        for index, criterion in enumerate(RUBRIC_CRITERIA, start=1)
+    )
+    lines.extend(
+        [
+            f"Rubric version: {RUBRIC_VERSION}",
+            f"Task id: {_text(record.get('task_id'))}",
+            f"Question: {_text(record.get('question'))}",
+            f"Expected answer: {_text(record.get('expected'))}",
+            f"Candidate answer: {_text(record.get('answer'))}",
+        ]
+    )
+    if isinstance(retrieved_text, str) and retrieved_text.strip():
+        lines.append(f"Retrieved text: {retrieved_text}")
+    else:
+        lines.append("Retrieved text: none supplied")
+    lines.extend(
+        [
+            f"Verdict must be one of: {', '.join(ALLOWED_VERDICTS)}.",
+            "Score must be a number from 0.0 to 1.0, or null when inconclusive.",
+            "Reason must be at most two sentences.",
+            "criteria_failed must be a list of criterion names that failed, and may be empty.",
+            f"judge_model must be the string {judge_model_name!r}.",
+            f"rubric_version must be the string {RUBRIC_VERSION!r}.",
+            "Reply with JSON only, containing exactly these keys: "
+            + ", ".join(VERDICT_KEYS)
+            + ". Do not include Markdown fences or any other text.",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _inconclusive(
+    task_id: str,
+    judge_model_name: str,
+    error: Any,
+) -> dict[str, Any]:
+    """Record a parse or call failure without guessing a verdict."""
+    return {
+        "task_id": task_id,
+        "verdict": "inconclusive",
+        "score": None,
+        "reason": _limit_sentences(f"Judge parse error: {error}"),
+        "criteria_failed": [],
+        "judge_model": judge_model_name,
+        "rubric_version": RUBRIC_VERSION,
+    }
+
+
+def _parse_verdict(
+    raw_response: Any,
+    task_id: str,
+    judge_model_name: str,
+) -> dict[str, Any]:
+    """Parse the judge response strictly; any defect becomes inconclusive."""
+    try:
+        parsed = json.loads(raw_response)
+    except (TypeError, ValueError) as exc:
+        return _inconclusive(task_id, judge_model_name, exc)
+
+    if not isinstance(parsed, dict):
+        return _inconclusive(task_id, judge_model_name, "response is not a JSON object")
+
+    missing_keys = [key for key in VERDICT_KEYS if key not in parsed]
+    if missing_keys:
+        return _inconclusive(
+            task_id, judge_model_name, "missing key(s): " + ", ".join(missing_keys)
+        )
+
+    verdict = parsed["verdict"]
+    if not isinstance(verdict, str) or verdict not in ALLOWED_VERDICTS:
+        return _inconclusive(
+            task_id,
+            judge_model_name,
+            f"verdict must be one of {list(ALLOWED_VERDICTS)}, got {verdict!r}",
+        )
+
+    score = parsed["score"]
+    if score is not None and (
+        isinstance(score, bool)
+        or not isinstance(score, (int, float))
+        or not 0.0 <= float(score) <= 1.0
+    ):
+        return _inconclusive(
+            task_id, judge_model_name, f"score is outside 0.0 to 1.0 or null: {score!r}"
+        )
+
+    reason = parsed["reason"]
+    if not isinstance(reason, str) or not reason.strip():
+        return _inconclusive(task_id, judge_model_name, "reason must be a non-empty string")
+
+    criteria_failed = parsed["criteria_failed"]
+    if not isinstance(criteria_failed, list) or not all(
+        isinstance(item, str) for item in criteria_failed
+    ):
+        return _inconclusive(
+            task_id, judge_model_name, "criteria_failed must be a list of strings"
+        )
+
+    for key in ("task_id", "judge_model", "rubric_version"):
+        if not isinstance(parsed[key], str):
+            return _inconclusive(task_id, judge_model_name, f"{key} must be a string")
+
+    # Identity fields are owned by the runner, never trusted from the model.
+    return {
+        "task_id": task_id,
+        "verdict": verdict,
+        "score": None if score is None else float(score),
+        "reason": _limit_sentences(reason),
+        "criteria_failed": list(criteria_failed),
+        "judge_model": judge_model_name,
+        "rubric_version": RUBRIC_VERSION,
+    }
+
+
+def skip_judge_verdict(
+    record: Mapping[str, Any],
+    reason: str,
+    judge_model_name: str = DEFAULT_JUDGE_MODEL,
+) -> dict[str, Any]:
+    """Return an explicit not_judged verdict without asking any model."""
+    return {
+        "task_id": _text(record.get("task_id")),
+        "verdict": NOT_JUDGED,
+        "score": None,
+        "reason": _limit_sentences(reason),
+        "criteria_failed": [],
+        "judge_model": judge_model_name,
+        "rubric_version": RUBRIC_VERSION,
+    }
+
+
+def judge_task(
+    record: Mapping[str, Any],
+    model: Any | None = None,
+    judge_model_name: str = DEFAULT_JUDGE_MODEL,
+) -> dict[str, Any]:
+    """Judge one record; failed tasks are never sent to the model."""
+    task_id = _text(record.get("task_id"))
+    if record.get("status") != "completed":
+        error_type = _text(record.get("error_type")) or "unspecified failure"
+        error_message = _text(record.get("error_message")) or "no error message recorded"
+        return skip_judge_verdict(
+            record,
+            f"Not judged: task status is {_text(record.get('status'))} "
+            f"({error_type}): {error_message}.",
+            judge_model_name,
+        )
+
+    llm = create_judge_model(judge_model_name) if model is None else model
+    try:
+        response = llm.invoke(build_judge_prompt(record, judge_model_name))
+        raw_response = getattr(response, "content", response)
+    except Exception as exc:
+        return _inconclusive(task_id, judge_model_name, f"judge call failed: {exc}")
+    return _parse_verdict(raw_response, task_id, judge_model_name)
+
+
+def build_summary(
+    records: list[dict[str, Any]],
+    judge_model_name: str = DEFAULT_JUDGE_MODEL,
+) -> dict[str, Any]:
+    """Summarise only verdicts actually attached to records."""
+    counts = {key: 0 for key in SUMMARY_COUNT_KEYS}
+    for record in records:
+        verdict = (record.get("judge") or {}).get("verdict")
+        if verdict in counts:
+            counts[verdict] += 1
+    judged = sum(counts[key] for key in ALLOWED_VERDICTS)
+    return {
+        "total_tasks": len(records),
+        "correct": counts["correct"],
+        "incorrect": counts["incorrect"],
+        "inconclusive": counts["inconclusive"],
+        "not_judged": counts["not_judged"],
+        "judged": judged,
+        "rubric_version": RUBRIC_VERSION,
+        "judge_model": judge_model_name,
+    }

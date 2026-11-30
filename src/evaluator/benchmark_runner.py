@@ -9,6 +9,12 @@ from pathlib import Path
 from typing import Any
 
 from src.agent.graph import build_graph
+from src.evaluator.judge import (
+    DEFAULT_JUDGE_MODEL,
+    build_summary,
+    judge_task,
+    skip_judge_verdict,
+)
 
 compiled_graph = build_graph()
 
@@ -16,6 +22,7 @@ DEFAULT_CSV_PATH = Path("data/benchmark.csv")
 DEFAULT_RESULTS_PATH = Path("data/results_log.json")
 
 EXTRA_TASK_COLUMNS = ("expected", "category", "tool_required", "difficulty", "notes")
+RETRIEVED_TEXT_MAX_CHARS = 500
 
 
 def _parse_use_retrieval(value: Any) -> bool:
@@ -100,6 +107,22 @@ def _extract_retrieval_evidence(
     )
 
 
+def _extract_retrieved_text(
+    state: Any,
+    use_retrieval: bool,
+) -> tuple[str | None, bool]:
+    """Return truncated retrieved text and its truncation flag, or nulls."""
+    if not use_retrieval or not isinstance(state, Mapping):
+        return None, False
+    raw_text = state.get("retrieved_text")
+    if raw_text is None:
+        return None, False
+    text = str(raw_text)
+    if len(text) > RETRIEVED_TEXT_MAX_CHARS:
+        return text[:RETRIEVED_TEXT_MAX_CHARS], True
+    return text, False
+
+
 def _resolve_run_model_name(records: list[dict[str, Any]]) -> str:
     """Derive run-level model_name strictly from records without guessing from env vars."""
     distinct_models = {
@@ -138,6 +161,9 @@ def run_single_task(
         retrieval_score, retrieval_floor = _extract_retrieval_evidence(
             state, use_retrieval
         )
+        retrieved_text, retrieved_text_truncated = _extract_retrieved_text(
+            state, use_retrieval
+        )
 
         if not has_answer:
             return {
@@ -155,6 +181,8 @@ def run_single_task(
                 "duration_seconds": duration_seconds,
                 "retrieval_score": retrieval_score,
                 "retrieval_floor": retrieval_floor,
+                "retrieved_text": retrieved_text,
+                "retrieved_text_truncated": retrieved_text_truncated,
             }
 
         return {
@@ -172,6 +200,8 @@ def run_single_task(
             "duration_seconds": duration_seconds,
             "retrieval_score": retrieval_score,
             "retrieval_floor": retrieval_floor,
+            "retrieved_text": retrieved_text,
+            "retrieved_text_truncated": retrieved_text_truncated,
         }
     except Exception as exc:
         duration_seconds = time.perf_counter() - start_time
@@ -190,6 +220,8 @@ def run_single_task(
             "duration_seconds": duration_seconds,
             "retrieval_score": None,
             "retrieval_floor": None,
+            "retrieved_text": None,
+            "retrieved_text_truncated": False,
         }
 
 
@@ -220,6 +252,9 @@ def run_benchmark(
     csv_path: Path | str = DEFAULT_CSV_PATH,
     results_path: Path | str = DEFAULT_RESULTS_PATH,
     graph_obj: Any = compiled_graph,
+    judge_enabled: bool = True,
+    judge_model_name: str = DEFAULT_JUDGE_MODEL,
+    judge_model_obj: Any | None = None,
 ) -> dict[str, Any]:
     """Run all tasks in the benchmark CSV, record results, and append the run."""
     tasks = load_benchmark_tasks(csv_path)
@@ -228,19 +263,41 @@ def run_benchmark(
         for task in tasks
     ]
 
+    for record in records:
+        if judge_enabled:
+            record["judge"] = judge_task(
+                record,
+                model=judge_model_obj,
+                judge_model_name=judge_model_name,
+            )
+        else:
+            record["judge"] = skip_judge_verdict(
+                record,
+                "Not judged: judging was not enabled for this runner call.",
+                judge_model_name,
+            )
+
+    summary = build_summary(records, judge_model_name)
+    summary["judge_enabled"] = judge_enabled
+    if not judge_enabled:
+        for key in ("correct", "incorrect", "inconclusive", "not_judged", "judged"):
+            summary[key] = None
+        summary["reason"] = "judging disabled for this run"
+
     run_model_name = _resolve_run_model_name(records)
     run_id = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     run_entry: dict[str, Any] = {
         "run_id": run_id,
         "model_name": run_model_name,
         "records": records,
+        "summary": summary,
     }
     append_run_to_log(run_entry=run_entry, results_path=results_path)
     return run_entry
 
 
 def main() -> None:
-    run_benchmark()
+    run_benchmark(judge_enabled=True)
 
 
 if __name__ == "__main__":

@@ -67,6 +67,7 @@ class TestBenchmarkRunner(unittest.TestCase):
                 run_entry = benchmark_runner.run_benchmark(
                     csv_path=csv_path,
                     results_path=results_path,
+                    judge_enabled=False,
                 )
 
             self.assertEqual(mock_invoke.call_count, 3)
@@ -109,6 +110,7 @@ class TestBenchmarkRunner(unittest.TestCase):
                 run_entry = benchmark_runner.run_benchmark(
                     csv_path=csv_path,
                     results_path=results_path,
+                    judge_enabled=False,
                 )
 
             records_by_id = {r["task_id"]: r for r in run_entry["records"]}
@@ -154,6 +156,7 @@ class TestBenchmarkRunner(unittest.TestCase):
                 run_entry = benchmark_runner.run_benchmark(
                     csv_path=csv_path,
                     results_path=results_path,
+                    judge_enabled=False,
                 )
 
             rec_err, rec_no_ans = run_entry["records"]
@@ -187,10 +190,12 @@ class TestBenchmarkRunner(unittest.TestCase):
                 first_run = benchmark_runner.run_benchmark(
                     csv_path=csv_path,
                     results_path=results_path,
+                    judge_enabled=False,
                 )
                 second_run = benchmark_runner.run_benchmark(
                     csv_path=csv_path,
                     results_path=results_path,
+                    judge_enabled=False,
                 )
 
             saved_runs = json.loads(results_path.read_text(encoding="utf-8"))
@@ -243,6 +248,7 @@ class TestBenchmarkRunner(unittest.TestCase):
                 run_entry = benchmark_runner.run_benchmark(
                     csv_path=csv_path,
                     results_path=results_path,
+                    judge_enabled=False,
                 )
 
             record = run_entry["records"][0]
@@ -286,6 +292,7 @@ class TestBenchmarkRunner(unittest.TestCase):
                 run_entry = benchmark_runner.run_benchmark(
                     csv_path=csv_path,
                     results_path=results_path,
+                    judge_enabled=False,
                 )
 
             record = run_entry["records"][0]
@@ -355,6 +362,7 @@ class TestBenchmarkRunner(unittest.TestCase):
                 run_entry = benchmark_runner.run_benchmark(
                     csv_path=csv_path,
                     results_path=results_path,
+                    judge_enabled=False,
                 )
 
             records_by_id = {r["task_id"]: r for r in run_entry["records"]}

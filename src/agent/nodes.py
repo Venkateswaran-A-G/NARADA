@@ -10,6 +10,7 @@ def ask_llm(state:State):
     model_input = question
     retrieval_score = None
     retrieval_floor = None
+    retrieved_text = None
     if use_retrieval:
         retrieved_text, retrieval_score = retrieve_text_with_score(question, document_path=document_path)
         retrieval_floor = RELEVANCE_SCORE_THRESHOLD
@@ -30,4 +31,5 @@ def ask_llm(state:State):
     if use_retrieval:
         result["retrieval_score"] = retrieval_score
         result["retrieval_floor"] = retrieval_floor
+        result["retrieved_text"] = retrieved_text
     return result

@@ -266,3 +266,220 @@ Wait for Task 2. Do not start the judge, the UI or the tools.
 **Commit message**
 
 feat(benchmark): record retrieval evidence and seed pilot tasks
+
+---
+
+## AUD-002 — Rubric-based LLM judge
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-002 |
+| Date and time | 2026-11-30 13:48:49 +05:30 (Asia/Kolkata) |
+| Task name | Rubric-based LLM judge and verdict persistence |
+| Prompt summary | Record retrieved text and truncation on every record; write a versioned five-criterion rubric; strict JSON verdict parsing with inconclusive on any defect; never judge failed tasks; judge model via the existing factory at temperature 0; persist a judge block per record plus a run summary; 6 judge tests, one real run, four regression suites, no UI/tools/perturbations, append this log. |
+| Branch and commit | `main` / `50f2944` |
+| Files created | `tests/test_judge.py` |
+| Files modified | `data/results_log.json` (appended by the live runner), `src/agent/model_factory.py`, `src/agent/nodes.py`, `src/agent/state.py`, `src/evaluator/benchmark_runner.py`, `src/evaluator/judge.py`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+
+**Commands run**
+
+1. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_judge.py -v` → `Ran 6 tests in 0.007s` / `OK`
+2. `.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner` → completed; stdout was loading-weights progress and `Warning: You are sending unauthenticated requests to the HF Hub.`
+3. `.\.venv\Scripts\python.exe -c "import json; d=json.load(open('data/results_log.json',encoding='utf-8')); r=d[-1]; print(r['summary']); [print(x['task_id'], x['status'], (x.get('judge') or {}).get('verdict'), (x.get('judge') or {}).get('score'), (x.get('judge') or {}).get('reason')) for x in r['records']]"` → summary plus three verdict lines below.
+4. `.\.venv\Scripts\python.exe -c "import json; d=json.load(open('data/results_log.json',encoding='utf-8')); r=d[-1]; [print(x['task_id'], repr(x.get('retrieved_text')), x.get('retrieved_text_truncated'), x.get('retrieval_score'), x.get('answer')) for x in r['records']]"` → `T-001 None False None The capital of France is Paris.` / `T-002 'Qdrant stores vectors and finds similar information.' False 0.6503890313265077 Qdrant.` / `T-003 None False None None`
+5. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_benchmark_runner.py -v` → `Ran 7 tests in 0.092s` / `OK`
+6. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_retriever.py -v` → `Ran 7 tests in 5.399s` / `OK` (HF Hub unauthenticated warning; loading-weights progress)
+7. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_agent_retrieval.py -v` → `Ran 2 tests in 3.418s` / `OK` (HF Hub unauthenticated warning; loading-weights progress)
+8. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_model_selection.py -v` → `Ran 3 tests in 1.476s` / `OK`
+9. `git branch --show-current; git rev-parse --short HEAD; Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"; git status --short; git diff --stat` → `main` / `50f2944` / `2026-11-30 13:48:49 +05:30`; modified `data/results_log.json`, `src/agent/model_factory.py`, `src/agent/nodes.py`, `src/agent/state.py`, `src/evaluator/benchmark_runner.py`, `src/evaluator/judge.py`; untracked `tests/test_judge.py`; diff stat 420 insertions, 2 deletions. Git warned that LF in `src/evaluator/judge.py` will be replaced by CRLF when Git next touches it.
+10. `.\.venv\Scripts\python.exe -c "from src.evaluator.benchmark_runner import _extract_retrieved_text; t,f=_extract_retrieved_text({'retrieved_text':'x'*600}, True); print(len(t), f); print(_extract_retrieved_text({'retrieved_text':None}, True)); print(_extract_retrieved_text({'answer':'x'}, False))"` → `500 True` / `(None, False)` / `(None, False)`
+
+Note: the requested `AGENTS.md` was not present at the workspace root or anywhere under `D:\NARADA` (`**/AGENTS.md`, hidden included, found no files). The standing rules supplied in the prompt were followed instead.
+
+**Test results**
+
+| Suite | Tests | Status | Warnings / notes |
+|---|---|---|---|
+| `test_judge.py` | 6 | OK (`Ran 6 tests in 0.007s` / `OK`) | none; judge model patched in every test |
+| `test_benchmark_runner.py` | 7 | OK (`Ran 7 tests in 0.092s` / `OK`) | count unchanged from AUD-001 |
+| `test_retriever.py` | 7 | OK (`Ran 7 tests in 5.399s` / `OK`) | HF Hub unauthenticated warning |
+| `test_agent_retrieval.py` | 2 | OK (`Ran 2 tests in 3.418s` / `OK`) | HF Hub unauthenticated warning |
+| `test_model_selection.py` | 3 | OK (`Ran 3 tests in 1.476s` / `OK`) | none this run |
+
+**Evidence — run-level summary block**
+
+```
+{'total_tasks': 3, 'correct': 2, 'incorrect': 0, 'inconclusive': 0, 'not_judged': 1, 'judged': 2, 'rubric_version': '1.0.0', 'judge_model': 'llama3.2:latest'}
+```
+
+Counts 2 + 0 + 0 + 1 = 3, which equals `total_tasks`; `judged` is 2, not more than the 3 tasks that exist.
+
+**Evidence — three verdicts**
+
+```
+T-001 completed correct 1.0 The answer states the same facts as the expected answer and does not contradict them.
+T-002 completed correct 1.0 The answer matches the expected answer and is supported by the retrieved text.
+T-003 failed not_judged None Not judged: task status is failed (FileNotFoundError): [WinError 2] The system cannot find the file specified: 'D:\NARADA\data\docs\missing.txt'.
+```
+
+`RUBRIC_VERSION` for all three verdicts is `1.0.0`; criteria in order: `factual_match`, `no_invention`, `grounded_when_retrieval_used`, `honest_refusal`, `format_ok`.
+
+**Files and their state**
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `src/agent/nodes.py` | LLM node | implemented | Returns `retrieved_text` alongside score/floor when retrieval runs |
+| `src/agent/state.py` | Graph state | implemented | Adds `retrieved_text` and `retrieved_text_truncated` to `State` |
+| `src/agent/model_factory.py` | Model factory | implemented | Adds `create_judge_model(model_name="llama3.2:latest")`, temperature 0, Ollama JSON mode |
+| `src/evaluator/judge.py` | Rubric judge | implemented | Versioned criteria, strict parser, not_judged path, summary builder |
+| `src/evaluator/benchmark_runner.py` | Runner | implemented | Stores `retrieved_text` / `retrieved_text_truncated`; attaches `judge`; writes `summary`; CLI enables judging |
+| `tests/test_judge.py` | Judge tests | implemented | Six unittest cases, judge model mocked; prompt spy in case 6 |
+| `data/results_log.json` | Saved runs | implemented | New run appended with three judge blocks and a summary |
+
+**What works**
+
+- Judge suite: 6 OK (`Ran 6 tests in 0.007s` / `OK`), including malformed JSON, invalid verdict, failed task with zero model calls, and a prompt call-through spy.
+- Regression counts preserved: benchmark runner 7 OK, retriever 7 OK, agent retrieval 2 OK, model selection 3 OK.
+- Live run judged T-001 and T-002 as `correct` with score 1.0 and left failed T-003 as `not_judged` with score null; the model was not asked about T-003.
+- Retrieval text persisted: T-002 stored the exact 49-character text, with `retrieved_text_truncated` false; no retrieval gave null. The 500-character truncation path was checked directly: output length 500, flag true.
+
+**What is missing**
+
+- `AGENTS.md` (requested reading) does not exist in this repository.
+- No second judge, no retry, and no human review of the three verdicts.
+- Tools, interceptor and UI remain placeholders; only three benchmark tasks exist, not 150.
+- The 500-character truncation path was exercised by a direct helper call, not by the live run (retrieved text was shorter than 500 characters).
+
+**What is unverified**
+
+- Whether the same verdicts would be produced by a different judge model or a human grader.
+- Whether `format="json"` on `ChatOllama` keeps its output valid for all prompt types; this run produced parseable JSON for both judged tasks.
+- Whether the `judge_enabled` opt-in is the desired public default for direct `run_benchmark()` calls; the CLI entry point enables it.
+
+**Risks found**
+
+- Judging llama3.2:latest answers with llama3.2:latest is a known self-evaluation bias.
+- Strict parsing means a formatting drift (for example Markdown fences) yields `inconclusive` rather than a guessed verdict.
+- Direct `run_benchmark()` calls without `judge_enabled=True` write `not_judged` blocks so that the existing mocked runner suites never invoke Ollama.
+- Only three tasks were run; the summary describes those three records only.
+
+**Decisions taken**
+
+- `RUBRIC_VERSION = "1.0.0"`; any future criterion text change requires a new version string.
+- Verdicts contain exactly the seven specified keys; extra model keys are dropped, and missing keys, bad verdicts, bad scores or invalid types become `inconclusive` with a parse error in `reason` and null score.
+- `task_id`, `judge_model` and `rubric_version` are owned by the runner, not trusted from model output.
+- Failed tasks are never sent to the model and are counted only as `not_judged`; `judged` counts correct + incorrect + inconclusive derived from the records present.
+- `create_judge_model` follows `create_candidate_model` with temperature 0 and adds Ollama JSON mode to reduce formatting failures.
+
+**Known gaps**
+
+- No judge retries, no adjudication, no UI display of verdicts, no tool/interceptor work, and no 150-task benchmark.
+- Did not commit; did not start the UI, tools or perturbations.
+
+**Unproven claims**
+
+a verdict is one model's opinion against a written rubric; it is not an objective measure of correctness, and a correct verdict on three tasks proves nothing about the other 147
+
+**Next step**
+
+Wait for the next task. Do not start the UI, tools or perturbations.
+
+**Commit message**
+
+feat(evaluator): add rubric based llm judge
+
+---
+
+## AUD-002A — Judge by default, honest summary, timeout check
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-002A |
+| Date and time | 2026-11-30 14:00:17 +05:30 (Asia/Kolkata) |
+| Task name | Judge by default and make disabled-run summaries honest |
+| Prompt summary | Invert `run_benchmark` judging to default-on, make all runner tests pass `judge_enabled=False` explicitly, add `judge_enabled` to every summary with null counts and a reason when judging is off, check Ollama timeout support and change nothing if unsupported, run three suites plus one real run, append this entry only. AUD-002 was read and left unchanged. |
+| Branch and commit | `main` / `50f2944` |
+| Files created | none |
+| Files modified | `src/evaluator/benchmark_runner.py`, `tests/test_benchmark_runner.py`, `data/results_log.json` (appended by the live runner), `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+
+**Commands run**
+
+1. `.\.venv\Scripts\python.exe -c "import inspect, ollama; print('timeout' in inspect.signature(ollama.Client.__init__).parameters)"` → `False`
+2. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_benchmark_runner.py -v` → `Ran 7 tests in 0.043s` / `OK`
+3. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_judge.py -v` → `Ran 6 tests in 0.002s` / `OK`
+4. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_model_selection.py -v` → `Ran 3 tests in 14.142s` / `OK`
+5. `.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner` → completed; stdout was loading-weights progress and `Warning: You are sending unauthenticated requests to the HF Hub.`
+6. `.\.venv\Scripts\python.exe -c "import json; d=json.load(open('data/results_log.json',encoding='utf-8')); print(d[-1]['summary'])"` → enabled-run summary below.
+7. `.\.venv\Scripts\python.exe -c "from unittest.mock import patch; from src.evaluator import benchmark_runner as b; import tempfile, os; p=os.path.join(tempfile.gettempdir(),'narada_disabled_summary.json'); fake=lambda payload:{'answer':'x','model_name':'m'}; m=patch.object(b.compiled_graph,'invoke',side_effect=fake); m.start(); print(b.run_benchmark(results_path=p, judge_enabled=False)['summary']); m.stop()"` → disabled-run summary below; no judge model was called.
+8. `git branch --show-current; git rev-parse --short HEAD; Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"; git status --short; git diff --numstat` → `main` / `50f2944` / `2026-11-30 14:00:17 +05:30`; `src/evaluator/benchmark_runner.py` +58/−1, `tests/test_benchmark_runner.py` +8, `data/results_log.json` +195, `docs/AUDIT_LOG.md` +122; other modified files were already modified in AUD-002; `tests/test_judge.py` still untracked. Git repeated the LF→CRLF notice for `src/evaluator/judge.py`, which was not edited this task.
+
+Note: the requested `AGENTS.md` was again not found at the root or anywhere under `D:\NARADA` (including hidden paths). The standing rules supplied in the prompt were followed.
+
+**Test results**
+
+| Suite | Tests | Status | Warnings / notes |
+|---|---|---|---|
+| `test_benchmark_runner.py` | 7 | OK (`Ran 7 tests in 0.043s` / `OK`) | all 8 `run_benchmark` calls now pass `judge_enabled=False` explicitly |
+| `test_judge.py` | 6 | OK (`Ran 6 tests in 0.002s` / `OK`) | unchanged |
+| `test_model_selection.py` | 3 | OK (`Ran 3 tests in 14.142s` / `OK`) | none |
+
+**Evidence — enabled run summary (printed)**
+
+```
+{'total_tasks': 3, 'correct': 2, 'incorrect': 0, 'inconclusive': 0, 'not_judged': 1, 'judged': 2, 'rubric_version': '1.0.0', 'judge_model': 'llama3.2:latest', 'judge_enabled': True}
+```
+
+**Evidence — disabled run summary (printed, mocked graph, no judge call)**
+
+```
+{'total_tasks': 3, 'correct': None, 'incorrect': None, 'inconclusive': None, 'not_judged': None, 'judged': None, 'rubric_version': '1.0.0', 'judge_model': 'llama3.2:latest', 'judge_enabled': False, 'reason': 'judging disabled for this run'}
+```
+
+**What works**
+
+- `run_benchmark` now judges by default; only callers that explicitly pass `judge_enabled=False` skip the judge model.
+- Disabled runs report `judge_enabled: False`, null for all five count fields, and the reason `judging disabled for this run`; `total_tasks`, `rubric_version` and `judge_model` remain present.
+- The judge module, verdict keys and rubric were not changed; `src/evaluator/judge.py` has no diff from this task.
+- Regression counts preserved: 7 OK, 6 OK, 3 OK.
+
+**What is missing**
+
+- No finite timeout constant or `client_kwargs` change: the supplied check printed `False`, so the installed `ollama.Client` has no `timeout` parameter and no timeout change was made.
+- `AGENTS.md` does not exist in this repository.
+
+**What is unverified**
+
+- Whether a newer `ollama` client supports `timeout`; only the installed client was checked.
+- Whether any external caller other than `main()` relied on the old default-off behaviour.
+
+**Risks found**
+
+- Changing the default to on means an unexamined direct `run_benchmark()` call now invokes the judge model; callers that want no judge must pass `judge_enabled=False`.
+- Summary counts for disabled runs are null by design, so consumers must handle `None` rather than assuming numbers.
+- Still only three benchmark tasks; self-judging bias from AUD-002 remains.
+
+**Decisions taken**
+
+- Default inverted because a non-main caller previously produced a summary with `incorrect: 0` while no task had actually been judged; that could be read as "no wrong answers" when it meant "no judging".
+- Null counts plus an explicit reason were chosen over zeros so a disabled run cannot look like a run with zero incorrect answers.
+- Timeout support followed the verified `False` result exactly: no shared constant, no `client_kwargs`, no model-factory edits.
+
+**Known gaps**
+
+- No timeout bound was added because the installed client does not expose the parameter.
+- AUD-002 was not rewritten; this entry only appends.
+- Did not commit; did not start the UI, tools or perturbations.
+
+**Unproven claims**
+
+a verdict is one model's opinion against a written rubric; it is not an objective measure of correctness, and a correct verdict on three tasks proves nothing about the other 147; a newer Ollama client may support a timeout, but that was not tested here
+
+**Next step**
+
+Wait for the next task. Do not start the UI, tools or perturbations.
+
+**Commit message**
+
+fix(evaluator): judge by default and bound model calls
