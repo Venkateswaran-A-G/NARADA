@@ -68,11 +68,38 @@ Both runs below share the same 150 judged task ids. No answer model was rerun to
 
 The rule layer decided 24 tasks in the first run and 34 in the second; the judge decided 126 and 116 tasks respectively.
 
+## Screenshots
+
+All five images were captured with browser zoom at 100% (CSS zoom `1`, visual viewport scale `1`). The header run is `2026-11-30T13:56:38.793025Z` with model `qwen2.5:0.5b`, the newest and lower-scoring stored run. The comparison image also shows `2026-11-30T13:40:18.742206Z` with model `llama3.2:latest`.
+
+![Run overview for run 2026-11-30T13:56:38.793025Z, model qwen2.5:0.5b](docs/screenshots/run-overview.png)
+
+*Run overview — run `2026-11-30T13:56:38.793025Z`, model `qwen2.5:0.5b`: 150 tasks, 0 failed, 54.7% correct on 150 judged.*
+
+![Charts for run 2026-11-30T13:56:38.793025Z, model qwen2.5:0.5b](docs/screenshots/charts.png)
+
+*Charts — run `2026-11-30T13:56:38.793025Z`, model `qwen2.5:0.5b`: judge-score buckets total 150/150 and the failure chart shows the zero-error empty state.*
+
+![Agent trace panel with header run 2026-11-30T13:56:38.793025Z, model qwen2.5:0.5b](docs/screenshots/agent-trace.png)
+
+*Agent trace panel — header run `2026-11-30T13:56:38.793025Z`, model `qwen2.5:0.5b`; no live question was run, so no answer model was called.*
+
+![Comparison for run 2026-11-30T13:56:38.793025Z, model qwen2.5:0.5b, and run 2026-11-30T13:40:18.742206Z, model llama3.2:latest](docs/screenshots/comparison-grounded.png)
+
+*Comparison-grounded — run `2026-11-30T13:56:38.793025Z`, model `qwen2.5:0.5b`, versus run `2026-11-30T13:40:18.742206Z`, model `llama3.2:latest`; four radar axes and the inconclusive column are visible.*
+
+![Model lab with header run 2026-11-30T13:56:38.793025Z, model qwen2.5:0.5b](docs/screenshots/model-lab.png)
+
+*Model lab — header run `2026-11-30T13:56:38.793025Z`, model `qwen2.5:0.5b`; hosted and upload controls are disabled and three file rows show `notimplemented`.*
+
 ## What the numbers mean
 
 - **Merged correct** counts `correct` verdicts over all 150 judged tasks, whether the verdict came from the rule layer or the judge.
 - **Grounded only** conditions on tasks with at least one recorded tool event. **Ungrounded** means no tool event was recorded.
 - The ungrounded correct rate is an upper bound on guessability for these 150 tasks only. It does not measure the model's world knowledge, because the model that skipped tools may have skipped them for unrelated reasons.
+- The Run details judge-score chart puts every task in one bucket: `0.0` has 67, `0.8` has 1, `1.0` has 81 and `decided by rule — no judge score` has 1, for a displayed total of 150/150.
+- The comparison table adds inconclusive counts of 1 for `qwen2.5:0.5b` and 0 for `llama3.2:latest`; each run's correct + incorrect + inconclusive is 150/150 shared judged tasks.
+- The comparison radar uses four unique axes: correct rate, tool-event share, correct rate on grounded tasks and correct rate on ungrounded tasks. It repeats no first axis and drops an axis only when a selected run has a zero denominator.
 - The gap between the two merged rates is `0.306667` (44/150). The judge's measured instability is larger in count: **23 of 150** verdicts moved at least once and **6** moved twice across three rubric versions with every answer frozen.
 - Hand labels agree with **8 of 9** decided labels. `L-002` is the only decided disagreement; three further hand labels are marked uncertain and are not counted.
 - The judge is `llama3.2:latest`, which is also the answering model for the first run. A verdict is one model's opinion under a written rubric, not an objective fact about the answer.
@@ -99,7 +126,7 @@ Planned rows are listed only to state status. They are not part of the measured 
 - The judge is unstable: `23 of 150` verdicts moved at least once and `6` moved twice when answers were frozen.
 - There is one run per model, so these numbers are not repeated trials.
 - The tasks are designed for this benchmark; they are not a random sample of real work.
-- The Run details failure chart counts records without an error type as `Other`; use the `Failed` KPI for failed tasks.
+- The Run details failure chart counts only records with a non-null `error_type`; a clean run shows `No failed tasks in this run.` and prints a bucket total of 0.
 - This project was built and tested on Windows only.
 
 ## Project layout and audit-entry guide

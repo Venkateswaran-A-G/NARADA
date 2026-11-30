@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import subprocess
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -20,6 +20,8 @@ RESULTS_PATH = Path(__file__).resolve().parents[2] / "data" / "results_log.json"
 MIN_FULL_RUN_TASKS = 25
 VERDICT_KEYS = ("correct", "incorrect", "inconclusive", "not_judged")
 FAILURE_KEYS = ("MissingAnswerError", "FileNotFoundError", "TimeoutError", "Other")
+DIFFICULTY_KEYS = ("easy", "medium", "hard")
+NO_SCORE_BUCKET = "decided by rule — no judge score"
 JUDGED_VERDICTS = frozenset({"correct", "incorrect", "inconclusive"})
 STATUS_COLORS = {
     "completed": "#6ee7f9",
@@ -30,13 +32,27 @@ UPLOAD_FORMATS = {
     ".gguf": "GGUF",
     ".safetensors": "Safetensors",
 }
-STAGE_VIEW_STATES = {"ok", "failed", "not_supported"}
+STAGE_VIEW_STATES = {"ok", "failed", "not_supported", "notimplemented"}
 COMPARISON_DIMENSIONS = (
     ("Correct rate", "correct_rate"),
-    ("Tool-use rate", "tool_use_rate"),
-    ("Grounded rate", "grounded_rate"),
-    ("Failure rate", "failure_rate"),
+    ("Tool-event share", "tool_event_share"),
+    ("Correct rate on grounded tasks", "grounded_correct_rate"),
+    ("Correct rate on ungrounded tasks", "ungrounded_correct_rate"),
 )
+NO_UNGROUNDED_TASKS_NOTE = "no ungrounded tasks in this run"
+HOSTED_NOT_IMPLEMENTED_CAPTION = "not implemented — no hosted client exists"
+UPLOAD_NOT_IMPLEMENTED_CAPTION = "not implemented — no import backend exists"
+MODEL_LAB_CONTROLS = {
+    "Refresh models": False,
+    "Provider": True,
+    "Base URL": True,
+    "Model name": True,
+    "API key": True,
+    "Test connection": True,
+    "Choose a model file": True,
+    "Ollama model name": True,
+    "Import model": True,
+}
 
 
 def _text(value: Any) -> str:
@@ -339,12 +355,31 @@ def verdict_category_counts(records: Any) -> dict[str, int]:
 
 
 def failure_category_counts(records: Any) -> dict[str, int]:
-    """Return the fixed failure categories, mapping unknown types to Other."""
+    """Count only records with a non-null error_type, mapping unknown types to Other."""
     def error_type(record: Mapping[str, Any]) -> str:
         value = _text(record.get("error_type"))
         return value if value in FAILURE_KEYS else "Other"
 
-    return fixed_category_counts(records, FAILURE_KEYS, error_type)
+    with_error = [
+        record
+        for record in (records if isinstance(records, (list, tuple)) else [])
+        if isinstance(record, Mapping) and _text(record.get("error_type"))
+    ]
+    return fixed_category_counts(with_error, FAILURE_KEYS, error_type)
+
+
+def failure_bucket_total(records: Any) -> int:
+    """Return the number of records counted by the failure buckets."""
+    return sum(failure_category_counts(records).values())
+
+
+def difficulty_counts(records: Any) -> dict[str, int]:
+    """Return fixed difficulty categories, including zero counts."""
+    return fixed_category_counts(
+        records,
+        DIFFICULTY_KEYS,
+        lambda record: _text(record.get("difficulty")),
+    )
 
 
 def kpi_values(run: Mapping[str, Any] | Any) -> list[dict[str, str]]:
@@ -460,6 +495,36 @@ def judge_scores(records: list[Mapping[str, Any]] | tuple[Any, ...]) -> list[flo
         if score is not None:
             scores.append(score)
     return scores
+
+
+def judge_score_buckets(records: Any) -> list[dict[str, Any]]:
+    """Bucket every record by score, with one explicit no-score bucket."""
+    counts: Counter[str] = Counter()
+    no_score = 0
+    for record in (records if isinstance(records, (list, tuple)) else []):
+        score = (
+            _number(_judge(record).get("score"))
+            if isinstance(record, Mapping)
+            else None
+        )
+        if score is None:
+            no_score += 1
+        else:
+            counts[f"{score:.1f}"] += 1
+
+    buckets = [
+        {"label": label, "count": counts[label]}
+        for label in sorted(counts, key=float)
+    ]
+    buckets.append({"label": NO_SCORE_BUCKET, "count": no_score})
+    return buckets
+
+
+def judge_score_bucket_total(buckets: Any) -> int:
+    """Return the task count accounted for by the judge-score buckets."""
+    if not isinstance(buckets, (list, tuple)):
+        return 0
+    return sum(int(bucket.get("count", 0)) for bucket in buckets if isinstance(bucket, Mapping))
 
 
 def error_type_counts(records: list[Mapping[str, Any]] | tuple[Any, ...]) -> list[dict[str, Any]]:
@@ -737,6 +802,35 @@ def import_stage_views(stages: list[Any] | tuple[Any, ...]) -> list[dict[str, st
     return views
 
 
+def model_lab_control_states() -> dict[str, bool]:
+    """Return every model-lab control and its disabled state."""
+    return dict(MODEL_LAB_CONTROLS)
+
+
+def registered_file_rows() -> list[dict[str, str]]:
+    """Return three representative file rows, all with an unimplemented registration."""
+    samples = (
+        ("candidate.gguf", 2048),
+        ("candidate.safetensors", 1024),
+        ("candidate.bin", 1024),
+    )
+    rows: list[dict[str, str]] = []
+    for filename, size in samples:
+        stages = validate_upload(filename, size)["stages"]
+        registered = next(
+            stage for stage in stages if stage.get("name") == "Registered"
+        )
+        rows.append(
+            {
+                "Filename": filename,
+                "Format": validate_upload(filename, size)["detected_format"],
+                "Registered state": registered["state"],
+                "Detail": registered["detail"],
+            }
+        )
+    return rows
+
+
 def compare_runs(
     run_a: Mapping[str, Any] | Any,
     run_b: Mapping[str, Any] | Any,
@@ -811,18 +905,41 @@ def compare_runs(
     def is_failed(record: Mapping[str, Any]) -> bool:
         return _text(record.get("status")) == "failed"
 
+    grounded_a = [judged_a[task_id] for task_id in common_judged if has_events(judged_a[task_id])]
+    grounded_b = [judged_b[task_id] for task_id in common_judged if has_events(judged_b[task_id])]
+    ungrounded_a = [judged_a[task_id] for task_id in common_judged if not has_events(judged_a[task_id])]
+    ungrounded_b = [judged_b[task_id] for task_id in common_judged if not has_events(judged_b[task_id])]
+
     rates = {
         "a": {
             "correct_rate": rate(correct_a, len(common_judged)),
             "tool_use_rate": task_rate(has_events, shared_a),
             "grounded_rate": task_rate(has_retrieval, shared_a),
             "failure_rate": task_rate(is_failed, shared_a),
+            "tool_event_share": task_rate(has_events, shared_a),
+            "grounded_correct_rate": rate(
+                [record for record in grounded_a if _verdict(record) == "correct"],
+                len(grounded_a),
+            ),
+            "ungrounded_correct_rate": rate(
+                [record for record in ungrounded_a if _verdict(record) == "correct"],
+                len(ungrounded_a),
+            ),
         },
         "b": {
             "correct_rate": rate(correct_b, len(common_judged)),
             "tool_use_rate": task_rate(has_events, shared_b),
             "grounded_rate": task_rate(has_retrieval, shared_b),
             "failure_rate": task_rate(is_failed, shared_b),
+            "tool_event_share": task_rate(has_events, shared_b),
+            "grounded_correct_rate": rate(
+                [record for record in grounded_b if _verdict(record) == "correct"],
+                len(grounded_b),
+            ),
+            "ungrounded_correct_rate": rate(
+                [record for record in ungrounded_b if _verdict(record) == "correct"],
+                len(ungrounded_b),
+            ),
         },
     }
 
@@ -877,7 +994,7 @@ def compare_runs(
             judged_sentence,
             correct_sentence,
             (
-                f"Tool-use, grounded and failure rates use the "
+                f"Tool-event share and grounded/ungrounded correct rates use the "
                 f"{len(common_completed)} tasks completed in both runs; "
                 f"they are limited to {shared_phrase}."
             ),
@@ -900,3 +1017,41 @@ def compare_runs(
         "rates": rates,
         "conclusion": conclusion,
     }
+
+
+def radar_sections(comparison: Mapping[str, Any]) -> dict[str, Any]:
+    """Return unique radar axes whose denominators exist in both runs."""
+    rates = comparison.get("rates") if isinstance(comparison, Mapping) else {}
+    axes: list[dict[str, Any]] = []
+    notes: list[str] = []
+    for label, key in COMPARISON_DIMENSIONS:
+        side_rates = rates.get("a", {}) if isinstance(rates, Mapping) else {}
+        other_rates = rates.get("b", {}) if isinstance(rates, Mapping) else {}
+        value_a = side_rates.get(key) if isinstance(side_rates, Mapping) else None
+        value_b = other_rates.get(key) if isinstance(other_rates, Mapping) else None
+        if value_a is None or value_b is None:
+            if key == "ungrounded_correct_rate":
+                notes.append(NO_UNGROUNDED_TASKS_NOTE)
+            else:
+                notes.append(f"{label} unavailable for a selected run")
+            continue
+        axes.append({"label": label, "key": key, "a": value_a, "b": value_b})
+    return {"axes": axes, "notes": notes}
+
+
+def comparison_radar_data(
+    records_a: Sequence[Any] = (),
+    records_b: Sequence[Any] = (),
+    label_a: str = "Run A",
+    label_b: str = "Run B",
+) -> dict[str, Any]:
+    """Compute radar axes and notes from the supplied run records."""
+    comparison = compare_runs(
+        {"records": list(records_a)},
+        {"records": list(records_b)},
+        label_a=label_a,
+        label_b=label_b,
+    )
+    sections = radar_sections(comparison)
+    sections["comparison"] = comparison
+    return sections

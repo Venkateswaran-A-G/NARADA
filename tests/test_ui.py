@@ -377,6 +377,70 @@ class TestUi(unittest.TestCase):
             {"correct": 1, "incorrect": 0, "inconclusive": 0, "not_judged": 1},
         )
 
+    def test_failure_buckets_ignore_records_without_error_type_and_total_zero_for_clean_run(self) -> None:
+        clean_records = [
+            {"task_id": "T1", "status": "completed", "error_type": None},
+            {"task_id": "T2", "status": "completed", "error_type": ""},
+            {"task_id": "T3", "status": "completed"},
+        ]
+
+        self.assertEqual(
+            components.failure_category_counts(clean_records),
+            {key: 0 for key in components.FAILURE_KEYS},
+        )
+        self.assertEqual(components.failure_bucket_total(clean_records), 0)
+        figure = charts.failure_breakdown_chart(clean_records)
+        self.assertEqual(len(figure.data), 0)
+        self.assertIn(
+            "No failed tasks in this run.",
+            str(figure.layout.annotations[0].text),
+        )
+
+    def test_comparison_radar_uses_four_unique_axes_when_ungrounded_tasks_exist(self) -> None:
+        records_a = [
+            {
+                "task_id": "T1",
+                "status": "completed",
+                "tool_events": [{"tool": "mock_order_status", "round": 1}],
+                "judge": {"verdict": "correct", "score": 1.0},
+            },
+            {
+                "task_id": "T2",
+                "status": "completed",
+                "tool_events": [],
+                "judge": {"verdict": "incorrect", "score": 0.0},
+            },
+        ]
+        records_b = [
+            {
+                "task_id": "T1",
+                "status": "completed",
+                "tool_events": [{"tool": "mock_order_status", "round": 1}],
+                "judge": {"verdict": "incorrect", "score": 0.0},
+            },
+            {
+                "task_id": "T2",
+                "status": "completed",
+                "tool_events": [],
+                "judge": {"verdict": "correct", "score": 1.0},
+            },
+        ]
+
+        figure = charts.comparison_radar_chart(records_a, records_b)
+        self.assertEqual(len(figure.data), 2)
+        for trace in figure.data:
+            self.assertEqual(len(trace.theta), 4)
+            self.assertEqual(len(set(trace.theta)), 4)
+            self.assertEqual(len(trace.r), 4)
+        sections = components.comparison_radar_data(records_a, records_b)
+        self.assertEqual([axis["label"] for axis in sections["axes"]], [
+            "Correct rate",
+            "Tool-event share",
+            "Correct rate on grounded tasks",
+            "Correct rate on ungrounded tasks",
+        ])
+        self.assertEqual(sections["notes"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

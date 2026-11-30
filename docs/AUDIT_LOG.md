@@ -4638,3 +4638,313 @@ Wait for the five screenshots, then verify each file at 100% zoom for readable l
 **Commit message**
 
 docs: make the readme match the measured results
+
+### AUD-011A — five dashboard defects and screenshot evidence (2026-11-30 20:37:19 +05:30)
+
+| Field | Content |
+|---|---|
+| Entry ID | `AUD-011A` |
+| Date and time | 2026-11-30 20:37:19 +05:30 (Asia/Kolkata) |
+| Task name | Correct five dashboard displays and capture five screenshots |
+| Prompt summary | Fix failure-bucket counting, judge-score buckets, comparison inconclusive accounting, radar axes and model-lab disabled states; restart and verify the dashboard; add exactly two unittest tests; capture five screenshots at 100% zoom; update the README and append this audit entry. |
+| Branch and commit | `main`; `b6d8721` |
+| Files created | `docs/screenshots/run-overview.png`; `docs/screenshots/charts.png`; `docs/screenshots/agent-trace.png`; `docs/screenshots/comparison-grounded.png`; `docs/screenshots/model-lab.png` |
+| Files modified | `src/ui/components.py`; `src/ui/charts.py`; `src/ui/app.py`; `src/ui/theme.py`; `src/evaluator/comparison.py`; `tests/test_ui.py`; `README.md`; `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+| Commands run | exact commands and real output appear below |
+| Test results | Final full suite: `Ran 90 tests in 13.112s` / `OK (skipped=1)`. The count rose from 88 to 90 because exactly two unittest methods were added. |
+| Files and their state | see the table and diff below |
+| What works | failure buckets, judge-score buckets, inconclusive accounting, four unique radar axes, disabled model-lab controls, restarted dashboard, 90-test suite and five reviewed screenshots |
+| What is missing | no hosted API client and no import backend; those controls are visibly disabled and explicitly captioned as not implemented |
+| What is unverified | judge stability, repeated trials and any claim that a screenshot proves model quality |
+| Risks found | the default stored run is the newest and lower-scoring one; the failure empty state is intentional, not a missing chart; the long judge-score bucket label was checked inside the SVG at 9 px |
+| Decisions taken | no dataset row, rubric, rule marker, stored run, comparison text or run record was changed; neither model was rerun; no model or judge was called for comparison text; no commit, push, checkout or reset was run |
+| Known gaps | see the Gaps subsection below |
+| Unproven claims | the dashboard now accounts for every record in a selected run; it does not claim the judge is stable, and the default run is the lower-scoring model because it is the newest. |
+| Next step | Commit with the intended message; no further verification is implied by this entry |
+| Commit message | `fix(ui): stop counting empty errors and draw four real axes` |
+
+#### Five defects — before and after display
+
+| Defect | Before display | After display |
+|---|---|---|
+| 1. Failure buckets counted records with no `error_type` as `Other=150` while `Failed=0`. | AUD-011 recorded `CHART Bar chart of failure counts by error type traces 1` and `TRACE {"name": "failures", "text": ["0", "0", "0", "150"], "x": [0, 0, 0, 150], "y": ["MissingAnswerError", "FileNotFoundError", "TimeoutError", "Other"]}`. | Screenshot QA printed `FAILURE_TRACE_COUNT 0 ANNOTATION No failed tasks in this run.` The app caption printed `Failure bucket total: 0; records with an error_type, of 150 tasks.` |
+| 2. Judge-score chart omitted one record with no judge score. | AUD-011 recorded `JUDGE_SCORE_COUNTS {"0.0": 67, "0.8": 1, "1.0": 81}`, which sums to 149 of 150 tasks. | `JUDGE_BUCKET_LABELS ['0.0', '0.8', '1.0', 'decided by rule — no judge score']`; `JUDGE_SCORE_COUNTS` became 67 + 1 + 81 + 1 = 150; app caption printed `Judge-score bucket total: 150/150 tasks.` |
+| 3. Comparison table had no inconclusive row and did not print the three-number sum. | AUD-011 recorded `COMPARE_ROW Correct (shared) | 82 | 128` and `COMPARE_ROW Incorrect (shared) | 67 | 22`, with no inconclusive row and no three-category assertion. | `Inconclusive (shared)` is now 1 and 0. App caption printed `VERIFY shared verdict sum: first 82+67+1=150/150; second 128+22+0=150/150.` `verify_shared_verdict_counts` prints the three numbers and fails without adjusting them. |
+| 4. Radar had five axes and repeated the first axis. | AUD-011 recorded `r` values `[0.546667, 0.76, 0.0, 0.0, 0.546667]` and `[0.853333, 0.986667, 0.0, 0.0, 0.853333]` over Correct rate, Tool-use rate, Grounded rate, Failure rate and the repeated first axis. | Four unique axes: Correct rate, Tool-event share, Correct rate on grounded tasks and Correct rate on ungrounded tasks. `RADAR_AXIS_COUNT 4 UNIQUE 4`; `radar_traces 2 theta_lengths [4, 4]`; no zero-denominator axis for these runs, and a zero-denominator axis is dropped with an explicit note. |
+| 5. Hosted provider, base URL, model name, API key and upload control were enabled; no exact not-implemented captions. | AUD-011 recorded `HOSTED_FIELD hosted_provider Provider 'OpenAI-compatible' disabled False`, the other three hosted fields `disabled False`, and `UPLOAD_CONTROL model_file_upload support action_unsupported disabled False`. | Current DOM snapshot shows `Provider`, `Base URL`, `Model name`, `API key`, `Choose a model file`, `file upload`, `Upload`, `Test connection`, `Ollama model name` and `Import model` all `disabled=true`; only `Refresh models` remains enabled. Captions are exactly `not implemented — no hosted client exists` and `not implemented — no import backend exists`. The three registered file rows remain `notimplemented`. |
+
+#### Test evidence
+
+Command:
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Real status lines:
+
+```text
+----------------------------------------------------------------------
+Ran 90 tests in 13.112s
+OK (skipped=1)
+```
+
+The skipped test is the `NARADA_LIVE_WEATHER`-gated live-network test. The two added tests are `test_failure_buckets_ignore_records_without_error_type_and_total_zero_for_clean_run` and `test_comparison_radar_uses_four_unique_axes_when_ungrounded_tasks_exist`. A targeted UI run before the final full run also passed; the final count is the authoritative one.
+
+#### Restart and VERIFY evidence
+
+Git and time command:
+
+```text
+git branch --show-current
+git rev-parse --short HEAD
+Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"
+```
+
+Real output:
+
+```text
+main
+b6d8721
+2026-11-30 20:37:19 +05:30
+```
+
+The first dashboard process started at `2026-11-30 20:30:42.520 Uvicorn server started on 127.0.0.1:8766` and ended when the harness command reached its 120-second timeout with `Exit code 143 (SIGTERM)`. It was restarted with:
+
+```text
+.\.venv\Scripts\python.exe -m streamlit run src/ui/app.py --server.headless=true --server.address=127.0.0.1 --server.port=8766 --server.enableAgentApi=true
+```
+
+Real start output:
+
+```text
+2026-11-30 20:33:08.628 Uvicorn server started on 127.0.0.1:8766
+
+  You can now view your Streamlit app in your browser.
+
+  URL: http://127.0.0.1:8766
+```
+
+Verify command:
+
+```text
+$env:PYTHONIOENCODING='utf-8'
+$env:PYTHONUTF8='1'
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_ui_verify_probe.py"
+```
+
+Real output:
+
+```text
+VERIFY selected_run 2026-11-30T13:56:38.793025Z qwen2.5:0.5b 150 tasks
+VERIFY failure_buckets {"FileNotFoundError": 0, "MissingAnswerError": 0, "Other": 0, "TimeoutError": 0}
+VERIFY failure_bucket_total 0 of 150 tasks with error_type
+VERIFY judge_score_buckets [{"label": "0.0", "count": 67}, {"label": "0.8", "count": 1}, {"label": "1.0", "count": 81}, {"label": "decided by rule — no judge score", "count": 1}]
+VERIFY judge_score_bucket_total 150 of 150 tasks
+VERIFY shared_verdict_sum a qwen2.5:0.5b 82+67+1=150 expected 150
+VERIFY shared_verdict_sum b llama3.2:latest 128+22+0=150 expected 150
+VERIFY radar_axis_count 4 unique 4
+VERIFY radar_axis Correct rate qwen2.5:0.5b (2026-11-30T13:56:38.793025Z)=0.546667 llama3.2:latest (2026-11-30T13:40:18.742206Z)=0.853333
+VERIFY radar_axis Tool-event share qwen2.5:0.5b (2026-11-30T13:56:38.793025Z)=0.760000 llama3.2:latest (2026-11-30T13:40:18.742206Z)=0.986667
+VERIFY radar_axis Correct rate on grounded tasks qwen2.5:0.5b (2026-11-30T13:56:38.793025Z)=0.701754 llama3.2:latest (2026-11-30T13:40:18.742206Z)=0.864865
+VERIFY radar_axis Correct rate on ungrounded tasks qwen2.5:0.5b (2026-11-30T13:56:38.793025Z)=0.055556 llama3.2:latest (2026-11-30T13:40:18.742206Z)=0.000000
+VERIFY radar_notes []
+VERIFY radar_traces 2 theta_lengths [4, 4]
+VERIFY model_lab_input Refresh models enabled
+VERIFY model_lab_input Provider disabled
+VERIFY model_lab_input Base URL disabled
+VERIFY model_lab_input Model name disabled
+VERIFY model_lab_input API key disabled
+VERIFY model_lab_input Test connection disabled
+VERIFY model_lab_input Choose a model file disabled
+VERIFY model_lab_input Ollama model name disabled
+VERIFY model_lab_input Import model disabled
+VERIFY hosted_caption not implemented — no hosted client exists
+VERIFY upload_caption not implemented — no import backend exists
+VERIFY registered_file_rows 3
+VERIFY registered_file candidate.gguf notimplemented
+VERIFY registered_file candidate.safetensors notimplemented
+VERIFY registered_file candidate.bin notimplemented
+VERIFY ALL_ASSERTIONS_PASSED
+```
+
+Browser caption reads after the restart were:
+
+```text
+["Judge-score bucket total: 150/150 tasks.","Failure bucket total: 0; records with an error_type, of 150 tasks."]
+```
+
+```text
+["Shared judged task count: 150.","VERIFY shared verdict sum: first 82+67+1=150/150; second 128+22+0=150/150.","Radar axes (4 unique, no repeated first axis): Correct rate qwen2.5:0.5b (2026-11-30T13:56:38.793025Z)=54.7%, llama3.2:latest (2026-11-30T13:40:18.742206Z)=85.3%; Tool-event share qwen2.5:0.5b (2026-11-30T13:56:38.793025Z)=76.0%, llama3.2:latest (2026-11-30T13:40:18.742206Z)=98.7%; Correct rate on grounded tasks qwen2.5:0.5b (2026-11-30T13:56:38.793025Z)=70.2%, llama3.2:latest (2026-11-30T13:40:18.742206Z)=86.5%; Correct rate on ungrounded tasks qwen2.5:0.5b (2026-11-30T13:56:38.793025Z)=5.6%, llama3.2:latest (2026-11-30T13:40:18.742206Z)=0.0%.","Decision split on shared tasks: first run 34 rule / 116 judge; second run 24 rule / 126 judge.","All four verdict categories; 150 tasks shared and judged in both runs.","Four distinct rates with non-zero denominators; 150 tasks shared and judged in both runs.","Rule-based from stored records; no model was called for this comparison."]
+```
+
+#### Screenshots and 100% zoom review
+
+Directory command:
+
+```text
+New-Item -ItemType Directory -Force -Path "docs\screenshots" | Out-Null; Get-ChildItem -LiteralPath "docs\screenshots" -Name
+```
+
+The first invocation produced no output; all five files were later written. Five `tools.browser.screenshot({tabID:"tab_5fefb222-6f0f-4910-b373-ac4e6628a003",format:"png"})` captures and `tools.browser.files.get(...)` reads were copied with these exact commands:
+
+```text
+Copy-Item -LiteralPath "C:\Users\Venkateswaran\.cache\opencode\browser-exports\31aed59068357e2e95f37f8032d8f68ac129c66252c7f6cd32612854f39d4f4f\3cb3acdd-4d3b-4a79-a9be-b356fcd8e33c\0\screenshot.png" -Destination "docs\screenshots\run-overview.png" -Force
+Copy-Item -LiteralPath "C:\Users\Venkateswaran\.cache\opencode\browser-exports\31aed59068357e2e95f37f8032d8f68ac129c66252c7f6cd32612854f39d4f4f\54c09dca-3f76-48e0-b3b0-e53058ece7dc\0\screenshot.png" -Destination "docs\screenshots\charts.png" -Force
+Copy-Item -LiteralPath "C:\Users\Venkateswaran\.cache\opencode\browser-exports\31aed59068357e2e95f37f8032d8f68ac129c66252c7f6cd32612854f39d4f4f\cbce3f50-8fec-491a-a89b-fef09f2eb211\0\screenshot.png" -Destination "docs\screenshots\agent-trace.png" -Force
+Copy-Item -LiteralPath "C:\Users\Venkateswaran\.cache\opencode\browser-exports\31aed59068357e2e95f37f8032d8f68ac129c66252c7f6cd32612854f39d4f4f\dac2d96c-fa57-4f84-9727-0e096f6ed777\0\screenshot.png" -Destination "docs\screenshots\comparison-grounded.png" -Force
+Copy-Item -LiteralPath "C:\Users\Venkateswaran\.cache\opencode\browser-exports\31aed59068357e2e95f37f8032d8f68ac129c66252c7f6cd32612854f39d4f4f\241c1208-26c9-4eda-bbef-60c8e957d869\0\screenshot.png" -Destination "docs\screenshots\model-lab.png" -Force
+```
+
+Final file listing command:
+
+```text
+Get-ChildItem -LiteralPath "docs\screenshots" -File | Select-Object Name,Length | Format-Table -AutoSize | Out-String -Width 200
+```
+
+Real output:
+
+```text
+Name                    Length
+----                    ------
+agent-trace.png         136598
+charts.png               76554
+comparison-grounded.png  86232
+model-lab.png           116709
+run-overview.png         78272
+```
+
+Browser zoom read:
+
+```text
+{"dpr":1.25,"visualScale":1,"zoom":"1","innerWidth":912,"outerWidth":1536}
+```
+
+`visualScale: 1` and `zoom: "1"` are the 100% zoom check. The long judge-score label and all four radar labels were measured inside their SVGs:
+
+```text
+{"fontSize":"9px","inside":true,"left":172.96250915527344,"right":307.28253173828125,"svgLeft":80,"svgRight":442.8000183105469,"text":"decided by rule — no judge score"}
+```
+
+```text
+[{"found":true,"inside":true,"label":"Correct rate"},{"found":true,"inside":true,"label":"Tool-event share"},{"found":true,"inside":true,"label":"Correct rate on grounded tasks"},{"found":true,"inside":true,"label":"Correct rate on ungrounded tasks"}]
+```
+
+The failure chart intentionally has no axes in its empty state; no other captured chart had an empty axis. Screenshot QA command:
+
+```text
+$env:PYTHONIOENCODING='utf-8'
+$env:PYTHONUTF8='1'
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_screenshot_qa.py"
+```
+
+Real output:
+
+```text
+SCREENSHOT run-overview.png (1140, 782) 78272 nonblank True
+SCREENSHOT charts.png (1140, 782) 76554 nonblank True
+SCREENSHOT agent-trace.png (1140, 782) 136598 nonblank True
+SCREENSHOT comparison-grounded.png (1140, 782) 86232 nonblank True
+SCREENSHOT model-lab.png (1140, 782) 116709 nonblank True
+JUDGE_BUCKET_LABELS ['0.0', '0.8', '1.0', 'decided by rule — no judge score']
+JUDGE_TRACE_COUNT 1 Y_LABELS ['0.0', '0.8', '1.0', 'decided by rule — no judge score']
+FAILURE_TRACE_COUNT 0 ANNOTATION No failed tasks in this run.
+RADAR_THETA ['Correct rate', 'Tool-event share', 'Correct rate on grounded tasks', 'Correct rate on ungrounded tasks']
+RADAR_AXIS_COUNT 4 UNIQUE 4
+REGISTERED_ROWS ['notimplemented', 'notimplemented', 'notimplemented']
+```
+
+README captions name the run id and model shown. `run-overview.png`, `charts.png`, `agent-trace.png` and `model-lab.png` use header run `2026-11-30T13:56:38.793025Z` / `qwen2.5:0.5b`; `comparison-grounded.png` also shows `2026-11-30T13:40:18.742206Z` / `llama3.2:latest`.
+
+#### Files and their state
+
+```text
+git diff --stat
+git status --short
+```
+
+Real output:
+
+```text
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/evaluator/comparison.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/ui/app.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/ui/charts.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/ui/components.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/ui/theme.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_ui.py', LF will be replaced by CRLF the next time Git touches it
+ README.md                   |  29 ++++++-
+ src/evaluator/comparison.py |  28 +++++++
+ src/ui/app.py               | 195 +++++++++++++++++++++++---------------------
+ src/ui/charts.py            |  67 +++++++++------
+ src/ui/components.py        | 171 ++++++++++++++++++++++++++++++++++++--
+ src/ui/theme.py             |  12 +--
+ tests/test_ui.py            |  64 +++++++++++++++
+ 7 files changed, 434 insertions(+), 132 deletions(-)
+ M README.md
+ M src/evaluator/comparison.py
+ M src/ui/app.py
+ M src/ui/charts.py
+ M src/ui/components.py
+ M src/ui/theme.py
+ M tests/test_ui.py
+?? docs/screenshots/
+```
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `src/ui/components.py` | Pure UI data helpers | modified | Non-null error filter, bucket totals, four radar metrics, model-lab control states and registered rows |
+| `src/ui/charts.py` | Plotly figures | modified | Empty failure state, all score buckets, unique radar axes and a readable long y-axis label |
+| `src/ui/app.py` | Streamlit wiring | modified | Prints totals and sums, disables hosted/upload inputs, shows exact captions and state report |
+| `src/ui/theme.py` | Chart copy and state styling | modified | Subtitles/alts match the corrected displays and `notimplemented` state |
+| `src/evaluator/comparison.py` | Stored-run comparison | modified | Adds inconclusive metric, table row and a non-adjusting assertion helper |
+| `tests/test_ui.py` | unittest UI suite | modified | Exactly two tests added; final suite count 90 |
+| `README.md` | User-facing evidence | modified | Corrected failure-chart limitation, added screenshot section and changed bucket/axis/inconclusive numbers |
+| `docs/screenshots/` | Five PNGs | created | Captured from the restarted dashboard at 100% zoom |
+| `data/benchmark.csv`, `data/results_log.json`, `data/comparison.md` | Dataset, stored runs and rule-written text | unchanged | Read only; no row, marker, rule, run or conclusion was altered |
+
+#### Risks, decisions and gaps
+
+**Risks found**
+
+- The newest full run is `qwen2.5:0.5b` at 82/150, lower than `llama3.2:latest` at 128/150; the dashboard default is newest, not best.
+- The failure empty state has no axes by design; it is not an unrendered chart.
+- The long judge-score bucket is 9 px but was measured inside the SVG; no label was cut off in the captured viewport.
+
+**Decisions taken**
+
+- Did not call an answer model or judge after run selection; comparison text remains rule-generated from stored records.
+- Kept rubric `1.3.0` and all rule markers frozen for the stored runs.
+- Kept prior full runs authoritative; no new run was appended.
+- Added exactly two unittest tests and no fixtures or bare asserts.
+- Did not commit, push, checkout or reset.
+
+**What is missing**
+
+- Hosted API client and GGUF/Safetensors/bin import backend; both remain planned and visibly disabled.
+- Repeated trials and any independent stability measurement of the judge.
+
+**What is unverified**
+
+- That the judge is stable across more rubric versions or newer answers.
+- That these stored runs generalize beyond the 150 designed tasks.
+
+**Gaps**
+
+- Hosted client: no hosted client exists, so the caption says so exactly.
+- Import backend: no import backend exists, so the caption says so exactly and the three file rows stay `notimplemented`.
+- Request timeout: the installed Ollama answer-model client has no request-timeout parameter; one recorded task took `441 s`.
+- Ten retrieval tasks: still absent from the 150-row dataset; both full runs have no retrieval-score records.
+
+**Unproven claims**
+
+the dashboard now accounts for every record in a selected run; it does not claim the judge is stable, and the default run is the lower-scoring model because it is the newest.
+
+**Next step**
+
+Commit with the intended message. No model rerun, dataset edit or rubric change is part of this task.
+
+**Commit message**
+
+fix(ui): stop counting empty errors and draw four real axes

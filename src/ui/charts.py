@@ -222,35 +222,51 @@ def tool_rounds_chart(records: Sequence[Any] = ()) -> go.Figure:
 
 
 def judge_score_distribution_chart(records: Sequence[Any] = ()) -> go.Figure:
-    """Histogram of numeric judge scores from judged tasks only."""
+    """Bar of score buckets for every task, with one explicit no-score bucket."""
     records = list(records)
     fig = _new_figure()
-    scores = components.judge_scores(records)
-    if not scores:
-        return _empty(fig, "No judged tasks with scores in this run.")
+    buckets = components.judge_score_buckets(records)
+    if not records or not buckets:
+        return _empty(fig, "No tasks in this run.")
 
+    labels = [bucket["label"] for bucket in buckets]
+    values = [bucket["count"] for bucket in buckets]
+    colors = [
+        AMBER if label == components.NO_SCORE_BUCKET else VIOLET for label in labels
+    ]
     fig.add_trace(
-        go.Histogram(
-            x=scores,
-            xbins=dict(size=0.1),
-            marker_color=VIOLET,
-            hovertemplate="Score %{x:.1f}: %{y} tasks<extra></extra>",
-            name="judged tasks",
+        go.Bar(
+            x=values,
+            y=labels,
+            orientation="h",
+            marker=dict(color=colors, line=dict(color=colors, width=1)),
+            text=[str(value) for value in values],
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate="%{y}: %{x} tasks<extra></extra>",
+            name="score buckets",
         )
     )
-    fig.update_xaxes(title_text="Judge score", range=[-0.05, 1.05], dtick=0.1)
-    fig.update_yaxes(title_text="Tasks")
+    fig.update_xaxes(title_text="Tasks", rangemode="tozero")
+    fig.update_yaxes(
+        type="category",
+        categoryorder="array",
+        categoryarray=labels,
+        autorange="reversed",
+        tickfont=dict(size=9),
+    )
+    fig.update_layout(margin=dict(l=230, r=25, t=24, b=55))
     return fig
 
 
 def failure_breakdown_chart(records: Sequence[Any] = ()) -> go.Figure:
-    """Horizontal bar of fixed failure categories, including zero counts."""
+    """Horizontal bar of failure categories, empty when no error_type is stored."""
     records = list(records)
     fig = _new_figure()
-    if not any(isinstance(record, dict) for record in records):
-        return _empty(fig, "No tasks in this run.")
-
     counts = components.failure_category_counts(records)
+    if components.failure_bucket_total(records) == 0:
+        return _empty(fig, "No failed tasks in this run.")
+
     names = list(counts)
     values = [counts[name] for name in names]
     fig.add_trace(
@@ -405,7 +421,7 @@ def comparison_radar_chart(
     label_a: str = "Run A",
     label_b: str = "Run B",
 ) -> go.Figure:
-    """Radar of correct, tool-use, grounded and failure rates for shared tasks."""
+    """Radar of four distinct rates with non-zero denominators in both runs."""
     records_a = list(records_a)
     records_b = list(records_b)
     fig = _new_figure(height=380)
@@ -418,15 +434,17 @@ def comparison_radar_chart(
     if not comparison["common_judged"] and not comparison["common_completed"]:
         return _empty(fig, "No tasks were shared and judged in both runs.")
 
-    dimensions = list(components.COMPARISON_DIMENSIONS)
-    theta = [name for name, _ in dimensions] + [dimensions[0][0]]
+    sections = components.radar_sections(comparison)
+    axes = sections["axes"]
+    if not axes:
+        return _empty(fig, "No comparable rates were recorded in both runs.")
+
+    theta = [axis["label"] for axis in axes]
     for side, color in (("a", CYAN), ("b", VIOLET)):
-        values = [comparison["rates"][side][key] for _, key in dimensions]
-        if all(value is None for value in values):
-            continue
+        values = [axis[side] for axis in axes]
         fig.add_trace(
             go.Scatterpolar(
-                r=values + [values[0]],
+                r=values,
                 theta=theta,
                 fill="toself",
                 line=dict(color=color, width=2),
@@ -435,9 +453,6 @@ def comparison_radar_chart(
                 hovertemplate="%{theta}: %{r:.1%}<extra></extra>",
             )
         )
-
-    if not fig.data:
-        return _empty(fig, "No comparable rates were recorded in both runs.")
 
     fig.update_layout(
         polar=dict(

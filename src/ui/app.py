@@ -13,7 +13,11 @@ from typing import Any
 
 import streamlit as st
 
-from src.evaluator.comparison import compare_runs_by_id, two_column_rows
+from src.evaluator.comparison import (
+    compare_runs_by_id,
+    two_column_rows,
+    verify_shared_verdict_counts,
+)
 from src.ui import charts, components, theme
 from src.ui.components import events_table_rows, retrieval_caption, verdict_caption
 
@@ -131,26 +135,38 @@ def _render_run_details_tab(run: Mapping[str, Any] | Any) -> None:
         return
 
     records = run.get("records") if isinstance(run.get("records"), list) else []
+    failure_total = components.failure_bucket_total(records)
+    judge_buckets = components.judge_score_buckets(records)
+    judge_total = components.judge_score_bucket_total(judge_buckets)
+    task_total = len(records)
     chart_specs = [
-        ("verdict_distribution", lambda: charts.verdict_distribution_chart(records)),
-        ("duration_by_category", lambda: charts.duration_by_category_chart(records)),
-        ("tool_usage", lambda: charts.tool_usage_chart(records)),
-        ("tool_rounds", lambda: charts.tool_rounds_chart(records)),
-        ("judge_scores", lambda: charts.judge_score_distribution_chart(records)),
-        ("failure_breakdown", lambda: charts.failure_breakdown_chart(records)),
-        ("retrieval_scatter", lambda: charts.retrieval_score_chart(records)),
-        ("run_timeline", lambda: charts.run_timeline_chart(records)),
+        ("verdict_distribution", lambda: charts.verdict_distribution_chart(records), None),
+        ("duration_by_category", lambda: charts.duration_by_category_chart(records), None),
+        ("tool_usage", lambda: charts.tool_usage_chart(records), None),
+        ("tool_rounds", lambda: charts.tool_rounds_chart(records), None),
+        (
+            "judge_scores",
+            lambda: charts.judge_score_distribution_chart(records),
+            f"Judge-score bucket total: {judge_total}/{task_total} tasks.",
+        ),
+        (
+            "failure_breakdown",
+            lambda: charts.failure_breakdown_chart(records),
+            f"Failure bucket total: {failure_total}; records with an error_type, of {task_total} tasks.",
+        ),
+        ("retrieval_scatter", lambda: charts.retrieval_score_chart(records), None),
+        ("run_timeline", lambda: charts.run_timeline_chart(records), None),
     ]
 
     for start in range(0, len(chart_specs), 2):
         left, right = st.columns(2)
         with left:
-            key, builder = chart_specs[start]
-            _show_chart(key, builder())
+            key, builder, subtitle = chart_specs[start]
+            _show_chart(key, builder(), subtitle)
         if start + 1 < len(chart_specs):
             with right:
-                key, builder = chart_specs[start + 1]
-                _show_chart(key, builder())
+                key, builder, subtitle = chart_specs[start + 1]
+                _show_chart(key, builder(), subtitle)
 
     st.subheader("Tasks")
     st.dataframe(
@@ -260,6 +276,7 @@ def _render_ask_tab() -> None:
 
 def _render_model_lab_tab() -> None:
     st.header("Model lab", icon=":material/tune:")
+    states = components.model_lab_control_states()
 
     def refresh_models() -> None:
         st.session_state["installed_models_result"] = _list_registered_models()
@@ -270,7 +287,12 @@ def _render_model_lab_tab() -> None:
     model_col, hosted_col = st.columns(2)
     with model_col:
         st.subheader("Installed models")
-        st.button("Refresh models", on_click=refresh_models, key="refresh_models")
+        st.button(
+            "Refresh models",
+            on_click=refresh_models,
+            disabled=states["Refresh models"],
+            key="refresh_models",
+        )
         result = st.session_state.get("installed_models_result") or {}
         rows = result.get("models") if isinstance(result, Mapping) else []
         if rows:
@@ -286,101 +308,70 @@ def _render_model_lab_tab() -> None:
 
     with hosted_col:
         st.subheader("Hosted connection")
-        st.caption(
-            "OpenAI-compatible endpoint. The API key is masked and is only passed "
-            "in memory to the request."
-        )
+        st.caption(components.HOSTED_NOT_IMPLEMENTED_CAPTION)
         st.text_input(
             "Provider",
             value="OpenAI-compatible",
+            disabled=states["Provider"],
             key="hosted_provider",
         )
-        base_url = st.text_input(
+        st.text_input(
             "Base URL",
             value="",
             placeholder="https://api.example.com/v1",
+            disabled=states["Base URL"],
             key="hosted_base_url",
         )
-        hosted_model = st.text_input("Model name", value="", key="hosted_model_name")
-        api_key = st.text_input("API key", value="", type="password")
-
-        if st.button("Test connection", key="test_hosted_connection"):
-            try:
-                hosted_result = _test_hosted_connection(base_url, hosted_model, api_key)
-            except Exception as exc:
-                hosted_result = {
-                    "ok": False,
-                    "error_type": "unexpected_error",
-                    "error_message": f"Hosted test failed ({type(exc).__name__}).",
-                }
-            st.session_state["hosted_result"] = hosted_result
-
-        saved_result = st.session_state.get("hosted_result")
-        if saved_result is not None:
-            message = components.hosted_result_message(saved_result)
-            if isinstance(saved_result, Mapping) and saved_result.get("ok") is True:
-                st.success(message)
-            else:
-                st.error(message)
+        st.text_input(
+            "Model name",
+            value="",
+            disabled=states["Model name"],
+            key="hosted_model_name",
+        )
+        st.text_input(
+            "API key",
+            value="",
+            type="password",
+            disabled=states["API key"],
+            key="hosted_api_key",
+        )
+        st.button(
+            "Test connection",
+            disabled=states["Test connection"],
+            key="test_hosted_connection",
+        )
 
     st.subheader("Model file upload")
-    st.caption(
-        "Accepted extensions: .gguf and .safetensors. A .gguf file must begin with "
-        "GGUF magic bytes. Safetensors files require conversion to GGUF; conversion "
-        "is not supported in this version."
+    st.caption(components.UPLOAD_NOT_IMPLEMENTED_CAPTION)
+    st.file_uploader(
+        "Choose a model file",
+        type=None,
+        disabled=states["Choose a model file"],
+        key="model_file_upload",
     )
-    uploaded = st.file_uploader("Choose a model file", type=None, key="model_file_upload")
-    if uploaded is None:
-        st.caption("No file selected.")
-        return
-
-    payload = uploaded.getvalue()
-    import_name = st.text_input(
+    st.text_input(
         "Ollama model name",
         value="",
         placeholder="candidate:latest",
+        disabled=states["Ollama model name"],
         key="import_model_name",
     )
-    st.write(f"Filename: {uploaded.name}")
-    st.write(f"Size: {len(payload):,} bytes")
-
-    if st.button("Import model", key="import_model_button"):
-        if not import_name.strip():
-            st.error("Enter an Ollama model name before importing.")
-        else:
-            with st.spinner("Importing model..."):
-                stages = _import_model(payload, uploaded.name, import_name.strip())
-            st.session_state["import_result"] = {
-                "filename": uploaded.name,
-                "size_bytes": len(payload),
-                "model_name": import_name.strip(),
-                "stages": stages,
-            }
-
-    saved_import = st.session_state.get("import_result")
-    if not isinstance(saved_import, Mapping) or not saved_import.get("stages"):
-        return
-
-    stage_views = components.import_stage_views(saved_import["stages"])
-    stages_html = "".join(
-        theme.STAGE_TEMPLATE.format(
-            name=_escape(stage["name"]),
-            detail=_escape(stage["detail"]),
-            state=_escape(stage["state"]),
-        )
-        for stage in stage_views
+    st.button(
+        "Import model",
+        disabled=states["Import model"],
+        key="import_model_button",
     )
-    st.html(f'<div class="narada-stage-grid">{stages_html}</div>')
-
-    statuses = [stage["state"] for stage in stage_views]
-    if "failed" in statuses:
-        st.error("Import failed; no partial files were kept.")
-    elif "not_supported" in statuses:
-        st.warning("This format cannot be registered in this version.")
-    else:
-        st.success(
-            f"Imported {saved_import.get('model_name')} and verified it with ollama list."
-        )
+    st.dataframe(
+        components.registered_file_rows(),
+        hide_index=True,
+        width="stretch",
+        alt="Three file rows whose Registered state is notimplemented",
+    )
+    state_text = "; ".join(
+        f"{name}={'disabled' if disabled else 'enabled'}"
+        for name, disabled in states.items()
+    )
+    st.caption(f"Model-lab input states: {state_text}")
 
 
 def _default_comparison_indices(runs: list[dict[str, Any]]) -> tuple[int, int]:
@@ -447,8 +438,26 @@ def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
     shared_count = comparison["shared_judged_count"]
     shared_word = "task" if shared_count == 1 else "tasks"
     shared_text = f"{shared_count} {shared_word} shared and judged in both runs"
+    verified_sums = verify_shared_verdict_counts(comparison)
+    radar_data = components.comparison_radar_data(records_a, records_b, short_a, short_b)
+    radar_axes = radar_data["axes"]
+    radar_notes = radar_data["notes"]
+    radar_caption = "; ".join(
+        f"{axis['label']} {short_a}={axis['a']:.1%}, {short_b}={axis['b']:.1%}"
+        for axis in radar_axes
+    )
 
     st.caption(f"Shared judged task count: {shared_count}.")
+    st.caption(
+        f"VERIFY shared verdict sum: first {first['correct']}+{first['incorrect']}+"
+        f"{first['inconclusive']}={verified_sums['a']}/{shared_count}; "
+        f"second {second['correct']}+{second['incorrect']}+"
+        f"{second['inconclusive']}={verified_sums['b']}/{shared_count}."
+    )
+    st.caption(
+        f"Radar axes ({len(radar_axes)} unique, no repeated first axis): {radar_caption}."
+        + (f" {' '.join(radar_notes)}" if radar_notes else "")
+    )
     st.caption(
         f"Decision split on shared tasks: first run {first['decided_by_rule']} rule / "
         f"{first['decided_by_judge']} judge; second run {second['decided_by_rule']} rule / "
@@ -470,7 +479,11 @@ def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
     _show_chart(
         "comparison_radar",
         charts.comparison_radar_chart(records_a, records_b, short_a, short_b),
-        subtitle=f"Correct, tool-use, grounded and failure rates; {shared_text}.",
+        subtitle=(
+            f"Four distinct rates with non-zero denominators; {shared_text}."
+            if not radar_notes
+            else f"{' '.join(radar_notes)}; {shared_text}."
+        ),
     )
 
     st.subheader("Written conclusion")

@@ -121,6 +121,7 @@ def _run_metrics(
     ]
     correct = sum(1 for record in records if _verdict(record) == "correct")
     incorrect = sum(1 for record in records if _verdict(record) == "incorrect")
+    inconclusive = sum(1 for record in records if _verdict(record) == "inconclusive")
     with_tool = [record for record in records if _has_tool_event(record)]
     without_tool = [record for record in records if not _has_tool_event(record)]
     by_judge = [record for record in records if _decided_by(record) == "judge"]
@@ -137,6 +138,7 @@ def _run_metrics(
         "judged_tasks": len(_judged_ids(_records(run))),
         "correct": correct,
         "incorrect": incorrect,
+        "inconclusive": inconclusive,
         "correct_rate": correct / denominator if denominator else None,
         "tool_event_share": len(with_tool) / denominator if denominator else None,
         "median_duration_seconds": median(durations) if durations else None,
@@ -307,11 +309,36 @@ def _display(value: Any) -> str:
     return str(value)
 
 
+def verify_shared_verdict_counts(comparison: Mapping[str, Any]) -> dict[str, int]:
+    """Assert both runs' verdict split equals the shared judged count."""
+    shared_count = int(comparison["shared_judged_count"])
+    totals: dict[str, int] = {}
+    for side in ("a", "b"):
+        run = comparison[side]
+        correct = int(run["correct"])
+        incorrect = int(run["incorrect"])
+        inconclusive = int(run["inconclusive"])
+        total = correct + incorrect + inconclusive
+        totals[side] = total
+        if total != shared_count:
+            print(
+                f"VERIFY FAIL shared verdicts side={side}: "
+                f"correct={correct} incorrect={incorrect} inconclusive={inconclusive} "
+                f"sum={total} expected={shared_count}"
+            )
+        assert total == shared_count, (
+            f"side {side}: correct={correct} incorrect={incorrect} "
+            f"inconclusive={inconclusive} sum={total} expected={shared_count}"
+        )
+    return totals
+
+
 def two_column_rows(comparison: Mapping[str, Any]) -> list[dict[str, str]]:
     """Build the display rows for a two-model comparison panel."""
     a = comparison["a"]
     b = comparison["b"]
     shared_count = comparison["shared_judged_count"]
+    verify_shared_verdict_counts(comparison)
     rows = [
         ("Run id", a["run_id"], b["run_id"]),
         ("Model", a["model_name"], b["model_name"]),
@@ -320,6 +347,7 @@ def two_column_rows(comparison: Mapping[str, Any]) -> list[dict[str, str]]:
         ("Shared judged tasks", shared_count, shared_count),
         ("Correct (shared)", a["correct"], b["correct"]),
         ("Incorrect (shared)", a["incorrect"], b["incorrect"]),
+        ("Inconclusive (shared)", a["inconclusive"], b["inconclusive"]),
         ("Correct rate (shared)", a["correct_rate"], b["correct_rate"]),
         ("Tool-event tasks (shared)", a["tool_event_tasks"], b["tool_event_tasks"]),
         (

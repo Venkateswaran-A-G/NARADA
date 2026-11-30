@@ -277,13 +277,13 @@ CHART_META = {
     },
     "judge_scores": {
         "title": "Judge score distribution",
-        "subtitle": "Judge scores from judged tasks only, in 0.1 buckets.",
-        "alt": "Histogram of judge scores for judged tasks",
+        "subtitle": "Every task in one score bucket, with missing scores shown explicitly.",
+        "alt": "Bar chart of judge-score buckets for every task in the selected run",
     },
     "failure_breakdown": {
         "title": "Failure breakdown",
-        "subtitle": "Count of recorded error types for failed tasks in this run.",
-        "alt": "Bar chart of failure counts by error type",
+        "subtitle": "Count of recorded error types; records with no error type are excluded.",
+        "alt": "Bar chart of failure counts by non-null error type",
     },
     "retrieval_scatter": {
         "title": "Retrieval score by verdict",
@@ -302,7 +302,7 @@ CHART_META = {
     },
     "comparison_radar": {
         "title": "Run profile comparison",
-        "subtitle": "Correct, tool-use, grounded and failure rates for shared tasks.",
-        "alt": "Radar chart comparing four rates across two runs",
+        "subtitle": "Four distinct rates with non-zero denominators in both runs.",
+        "alt": "Radar chart comparing four distinct rates across two runs",
     },
 }
