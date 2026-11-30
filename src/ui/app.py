@@ -1,270 +1,141 @@
-"""Streamlit dashboard for asking the agent and inspecting saved benchmark runs."""
+"""Streamlit wiring for the NARADA evidence dashboard.
+
+Pure display logic lives in ``components.py`` and ``charts.py``. This module
+only renders widgets, injects the theme and calls the existing compiled graph.
+"""
 
 from __future__ import annotations
 
+import html
 import json
-import subprocess
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
 
 import streamlit as st
 
-DEFAULT_MODEL = "llama3.2:latest"
-RESULTS_PATH = Path(__file__).resolve().parents[2] / "data" / "results_log.json"
-COUNT_KEYS = (
-    "correct",
-    "incorrect",
-    "inconclusive",
-    "not_judged",
-    "judged",
-)
+from src.ui import charts, components, theme
+from src.ui.components import events_table_rows, retrieval_caption, verdict_caption
 
-
-def _text(value: Any) -> str:
-    """Return a safe display string without interpreting None as a value."""
-    return "" if value is None else str(value)
-
-
-def _json(value: Any) -> str:
-    """Render structured arguments for a table cell."""
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+DEFAULT_MODEL = components.DEFAULT_MODEL
+RESULTS_PATH = components.RESULTS_PATH
 
 
 def _run_ollama_list() -> str:
-    """Call the installed Ollama CLI once and return its stdout."""
-    completed = subprocess.run(
-        ["ollama", "list"],
-        capture_output=True,
-        text=True,
-        timeout=5,
-        check=True,
-    )
-    return completed.stdout or ""
+    """Expose the Ollama runner in this module so tests can patch it."""
+    return components._run_ollama_list()
 
 
 def list_installed_models() -> list[str]:
-    """Return installed Ollama model names, or the default when Ollama is unavailable."""
-    try:
-        output = _run_ollama_list()
-        lines = [line.strip() for line in output.splitlines() if line.strip()]
-        names: list[str] = []
-        for line in lines[1:]:
-            parts = line.split()
-            if not parts:
-                continue
-            name = parts[0].strip()
-            if name and name.lower() != "name" and name not in names:
-                names.append(name)
-        return names or [DEFAULT_MODEL]
-    except Exception:
-        return [DEFAULT_MODEL]
-
-
-def events_table_rows(record: Mapping[str, Any] | Any) -> list[dict[str, Any]]:
-    """Return one display row per recorded tool event."""
-    if not isinstance(record, Mapping):
-        return []
-    events = record.get("tool_events")
-    if not isinstance(events, (list, tuple)):
-        return []
-
-    rows: list[dict[str, Any]] = []
-    for event in events:
-        evidence = event if isinstance(event, Mapping) else {}
-        arguments = evidence.get("arguments")
-        rows.append(
-            {
-                "tool": _text(evidence.get("tool")),
-                "arguments": _json(arguments) if isinstance(arguments, (dict, list)) else _text(arguments),
-                "observation": _text(evidence.get("observation")),
-                "round": evidence.get("round"),
-                "error": _text(evidence.get("error")),
-            }
-        )
-    return rows
-
-
-def retrieval_caption(record: Mapping[str, Any] | Any) -> str:
-    """Describe retrieval evidence, or say explicitly that retrieval was not used."""
-    if not isinstance(record, Mapping):
-        return "retrieval not used"
-    if record.get("use_retrieval") is False:
-        return "retrieval not used"
-
-    score = record.get("retrieval_score")
-    floor = record.get("retrieval_floor")
-    if score is None and floor is None:
-        return "retrieval not used"
-
-    def number(value: Any, places: int) -> str:
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return f"{float(value):.{places}f}"
-        return _text(value) or "unavailable"
-
-    return f"Retrieval score {number(score, 4)}, floor {number(floor, 2)}."
-
-
-def verdict_caption(record: Mapping[str, Any] | Any) -> str:
-    """Describe a judge verdict, or say explicitly that no verdict exists."""
-    judge = record.get("judge") if isinstance(record, Mapping) else None
-    if not isinstance(judge, Mapping):
-        return "not judged"
-
-    verdict = _text(judge.get("verdict"))
-    if not verdict or verdict == "not_judged":
-        return "not judged"
-
-    score = judge.get("score")
-    score_text = "unavailable" if score is None else _text(score)
-    criteria = judge.get("criteria_failed")
-    if isinstance(criteria, (list, tuple)):
-        criteria_text = ", ".join(_text(item) for item in criteria)
-    else:
-        criteria_text = _text(criteria)
-    reason = _text(judge.get("reason")) or "no reason recorded"
-    return (
-        f"Verdict {verdict}; score {score_text}; "
-        f"criteria_failed [{criteria_text}]; reason {reason}"
-    )
+    """Return installed models using the patchable runner in this module."""
+    return components.list_installed_models(runner=_run_ollama_list)
 
 
 def load_runs() -> list[dict[str, Any]]:
-    """Load saved runs, returning an empty list for any missing or malformed file."""
-    try:
-        text = RESULTS_PATH.read_text(encoding="utf-8")
-        if not text.strip():
-            return []
-        payload = json.loads(text)
-    except Exception:
-        return []
-
-    if isinstance(payload, list):
-        return [run for run in payload if isinstance(run, dict)]
-    if isinstance(payload, dict) and isinstance(payload.get("runs"), list):
-        return [run for run in payload["runs"] if isinstance(run, dict)]
-    return []
+    """Load saved runs using the patchable results path in this module."""
+    return components.load_runs(path=RESULTS_PATH)
 
 
 def summarize_run(run: Mapping[str, Any] | Any) -> dict[str, Any]:
-    """Return the stored summary, or compute honest verdict counts from records."""
-    if isinstance(run, Mapping) and isinstance(run.get("summary"), Mapping):
-        return dict(run["summary"])
+    """Re-export the pure summary helper for compatibility."""
+    return components.summarize_run(run)
 
-    records = run.get("records") if isinstance(run, Mapping) else None
-    if not isinstance(records, (list, tuple)):
-        records = []
 
-    counts = {key: 0 for key in COUNT_KEYS}
-    for record in records:
-        judge = record.get("judge") if isinstance(record, Mapping) else None
-        verdict = judge.get("verdict") if isinstance(judge, Mapping) else None
-        if verdict in counts:
-            counts[verdict] += 1
+def _escape(value: Any) -> str:
+    return html.escape("" if value is None else str(value), quote=True)
+
+
+def _render_theme() -> None:
+    st.html(theme.CSS)
+
+
+def _render_header(runs: list[dict[str, Any]]) -> Mapping[str, Any] | None:
+    labels = [components.run_label(run) for run in runs] or ["No saved runs"]
+    with st.container(horizontal=True, vertical_alignment="bottom"):
+        st.html(theme.BRAND_TEMPLATE)
+        selected_label = st.selectbox("Run", options=labels, key="run_selector")
+        selected_index = labels.index(selected_label)
+        selected_run = runs[selected_index] if runs and selected_index < len(runs) else None
+
+        if selected_run is None:
+            pill = "no run selected | judging status unknown"
         else:
-            counts["not_judged"] += 1
-
-    judged = counts["correct"] + counts["incorrect"] + counts["inconclusive"]
-    return {
-        "total_tasks": len(records),
-        "correct": counts["correct"],
-        "incorrect": counts["incorrect"],
-        "inconclusive": counts["inconclusive"],
-        "not_judged": counts["not_judged"],
-        "judged": judged,
-        "rubric_version": "unknown",
-        "judge_model": "unknown",
-        "judge_enabled": judged > 0,
-    }
+            pill = (
+                f"{components._text(selected_run.get('run_id')) or 'unknown run'} | "
+                f"{components.judging_label(selected_run)}"
+            )
+        st.html(theme.STATUS_PILL_TEMPLATE.format(label=_escape(pill)))
+    return selected_run
 
 
-def _task_table_rows(run: Mapping[str, Any] | Any) -> list[dict[str, Any]]:
-    """Build the shared task table without inventing verdicts or answers."""
+def _render_kpis(run: Mapping[str, Any] | Any) -> None:
+    tiles = "".join(
+        theme.KPI_TILE_TEMPLATE.format(
+            label=_escape(kpi["label"]),
+            value=_escape(kpi["value"]),
+            context=_escape(kpi["context"]),
+        )
+        for kpi in components.kpi_values(run)
+    )
+    st.html(theme.KPI_GRID_TEMPLATE.format(tiles=tiles))
+
+
+def _show_chart(key: str, figure: Any) -> None:
+    meta = theme.CHART_META[key]
+    st.subheader(meta["title"])
+    st.caption(meta["subtitle"])
+    st.plotly_chart(
+        figure,
+        theme=None,
+        width="stretch",
+        config={"displaylogo": False},
+        alt=meta["alt"],
+    )
+
+
+def _render_run_details_tab(run: Mapping[str, Any] | Any) -> None:
     if not isinstance(run, Mapping):
-        return []
-    summary = summarize_run(run)
-    judging_enabled = summary.get("judge_enabled") is not False
-    records = run.get("records")
-    if not isinstance(records, (list, tuple)):
-        return []
-
-    rows: list[dict[str, Any]] = []
-    for record in records:
-        if not isinstance(record, Mapping):
-            record = {}
-        error_type = _text(record.get("error_type"))
-        error_message = _text(record.get("error_message"))
-        answer = _text(record.get("answer"))
-        if record.get("status") == "failed":
-            answer = f"FAILED: {error_type or 'unknown error'}: {error_message or 'no message'}"
-
-        judge = record.get("judge") if isinstance(record.get("judge"), Mapping) else {}
-        if judging_enabled:
-            verdict = _text(judge.get("verdict"))
-            score = judge.get("score")
-            score_text = "" if score is None else _text(score)
-            reason = _text(judge.get("reason"))
-        else:
-            verdict = ""
-            score_text = ""
-            reason = ""
-
-        rows.append(
-            {
-                "task_id": _text(record.get("task_id")),
-                "category": _text(record.get("category")),
-                "status": _text(record.get("status")),
-                "verdict": verdict,
-                "score": score_text,
-                "reason": reason,
-                "answer": answer or "(empty answer recorded)",
-                "error_type": error_type,
-                "error_message": error_message,
-            }
-        )
-    return rows
-
-
-def _run_label(run: Mapping[str, Any]) -> str:
-    """Label a saved run by id, model and summary."""
-    summary = summarize_run(run)
-    if summary.get("judge_enabled") is False:
-        detail = "judging disabled for this run"
-    else:
-        detail = (
-            f"total {summary.get('total_tasks', '?')}, "
-            f"correct {summary.get('correct', '?')}, "
-            f"incorrect {summary.get('incorrect', '?')}, "
-            f"inconclusive {summary.get('inconclusive', '?')}, "
-            f"not_judged {summary.get('not_judged', '?')}"
-        )
-    return f"{_text(run.get('run_id')) or 'unknown run'} | {_text(run.get('model_name')) or 'unknown model'} | {detail}"
-
-
-def _metric(value: Any) -> str:
-    """Render a count without turning an unavailable value into zero."""
-    return "—" if value is None else _text(value)
-
-
-def _render_summary(summary: Mapping[str, Any], heading: str) -> None:
-    """Show verdict counts only; no aggregate score is computed or displayed."""
-    st.subheader(heading)
-    if summary.get("judge_enabled") is False:
-        st.caption(summary.get("reason") or "judging disabled for this run")
-        st.caption("Verdict counts are unavailable for this run; no zeros are shown.")
+        st.info("No saved run is selected.")
         return
-    columns = st.columns(len(COUNT_KEYS))
-    for column, key in zip(columns, COUNT_KEYS):
-        column.metric(key.replace("_", " "), _metric(summary.get(key)))
+
+    records = run.get("records") if isinstance(run.get("records"), list) else []
+    chart_specs = [
+        ("verdict_distribution", lambda: charts.verdict_distribution_chart(records)),
+        ("duration_by_category", lambda: charts.duration_by_category_chart(records)),
+        ("tool_usage", lambda: charts.tool_usage_chart(records)),
+        ("tool_rounds", lambda: charts.tool_rounds_chart(records)),
+        ("judge_scores", lambda: charts.judge_score_distribution_chart(records)),
+        ("failure_breakdown", lambda: charts.failure_breakdown_chart(records)),
+        ("retrieval_scatter", lambda: charts.retrieval_score_chart(records)),
+        ("run_timeline", lambda: charts.run_timeline_chart(records)),
+    ]
+
+    for start in range(0, len(chart_specs), 2):
+        left, right = st.columns(2)
+        with left:
+            key, builder = chart_specs[start]
+            _show_chart(key, builder())
+        if start + 1 < len(chart_specs):
+            with right:
+                key, builder = chart_specs[start + 1]
+                _show_chart(key, builder())
+
+    st.subheader("Tasks")
+    st.dataframe(
+        components.task_table_rows(run),
+        width="stretch",
+        alt="Per-task verdicts, durations, answers and recorded errors",
+    )
 
 
 def _render_ask_tab() -> None:
-    """Ask one question through the existing compiled graph."""
-    st.header("Ask the agent")
+    st.header("Ask the agent", icon=":material/smart_toy:")
+    st.session_state.setdefault("last_live_state", None)
+
     question = st.text_area(
         "Question",
         value="What is the status of order ORD-101?",
-        height=80,
+        key="ask_question",
+        height=85,
     )
     models = list_installed_models()
     if DEFAULT_MODEL not in models:
@@ -273,144 +144,217 @@ def _render_ask_tab() -> None:
         "Model",
         options=models,
         index=models.index(DEFAULT_MODEL),
+        key="ask_model",
     )
-    use_tools = st.checkbox("Use tools", value=False)
-    use_retrieval = st.checkbox("Use retrieval", value=False)
-    document_path = st.text_input("Document path (optional)", value="")
+    use_tools = st.toggle("Use tools", value=False, key="ask_use_tools")
+    use_retrieval = st.toggle("Use retrieval", value=False, key="ask_use_retrieval")
+    document_path = st.text_input(
+        "Document path (optional)",
+        value="",
+        disabled=not use_retrieval,
+        key="ask_document_path",
+    )
 
-    if not st.button("Run", key="ask_run"):
-        return
+    if st.button("Run", type="primary", key="ask_run"):
+        payload: dict[str, Any] = {
+            "question": question,
+            "model_name": model_name,
+            "use_tools": use_tools,
+            "use_retrieval": use_retrieval,
+        }
+        if use_retrieval and document_path.strip():
+            payload["document_path"] = document_path.strip()
 
-    payload: dict[str, Any] = {
-        "question": question,
-        "model_name": model_name,
-        "use_tools": use_tools,
-        "use_retrieval": use_retrieval,
-    }
-    if use_retrieval and document_path.strip():
-        payload["document_path"] = document_path.strip()
+        with st.spinner("Asking the agent..."):
+            try:
+                from src.agent.graph import build_graph
 
-    with st.spinner("Asking the agent..."):
-        try:
-            from src.agent.graph import build_graph
+                state = build_graph().invoke(payload)
+            except Exception as exc:
+                st.error(f"Agent failed: {type(exc).__name__}: {exc}")
+                return
+        st.session_state["last_live_state"] = state
 
-            state = build_graph().invoke(payload)
-        except Exception as exc:
-            st.error(f"Agent failed: {type(exc).__name__}: {exc}")
-            return
-
+    state = st.session_state.get("last_live_state")
     if not isinstance(state, Mapping):
-        st.error(f"Agent returned {type(state).__name__}, not a state mapping.")
+        st.caption("Run a question to see the live answer, evidence and trace.")
         return
 
     st.subheader("Answer")
-    st.write(_text(state.get("answer")) or "(no answer returned)")
-    st.caption(f"Model: {_text(state.get('model_name')) or 'unknown'}")
+    answer = components._text(state.get("answer")) or "(no answer returned)"
+    st.html(theme.ANSWER_PANEL_TEMPLATE.format(answer=_escape(answer)))
+    st.badge(f"Model: {components._text(state.get('model_name')) or 'unknown'}")
 
     st.subheader("Retrieval evidence")
-    st.caption(retrieval_caption(state))
+    st.caption(components.retrieval_caption(state))
     st.text_area(
         "Retrieved text",
-        value=_text(state.get("retrieved_text")) or "retrieval not used",
+        value=components._text(state.get("retrieved_text")) or "retrieval not used",
         height=120,
         disabled=True,
     )
 
-    st.subheader("Tool events")
-    rows = events_table_rows(state)
-    if rows:
-        st.dataframe(rows, use_container_width=True)
+    st.subheader("Agent trace")
+    nodes = components.trace_nodes(state)
+    if nodes:
+        rendered = "".join(
+            theme.TRACE_NODE_TEMPLATE.format(
+                tone=_escape(node["tone"]),
+                label=_escape(node["label"]),
+                detail=_escape(node["detail"]),
+            )
+            for node in nodes
+        )
+        st.html(theme.TRACE_TEMPLATE.format(nodes=rendered))
     else:
-        st.caption("No tool events were recorded.")
-    if state.get("tool_error"):
-        st.error(f"Tool error: {_text(state.get('tool_error'))}")
+        st.caption("No trace steps were recorded for this run.")
+
+    with st.expander("Raw event JSON"):
+        st.code(
+            json.dumps(
+                state.get("tool_events") or [],
+                indent=2,
+                ensure_ascii=False,
+                default=str,
+            ),
+            language="json",
+        )
 
     st.subheader("Judge verdict")
-    st.caption("No judge verdict is produced for an ad hoc question; run the benchmark to see verdicts.")
-    st.code(verdict_caption(state))
+    st.caption("An ad hoc question has no expected fact, so the benchmark judge is not called.")
+    st.code(components.verdict_caption(state))
 
 
-def _render_benchmark_tab() -> None:
-    """Run the existing benchmark runner for a bounded number of tasks."""
-    st.header("Benchmark")
-    limit = st.number_input(
-        "Tasks to run",
-        min_value=1,
-        max_value=150,
-        value=10,
-        step=1,
+def _render_model_lab_tab() -> None:
+    st.header("Model lab", icon=":material/tune:")
+
+    def refresh_models() -> None:
+        st.session_state["installed_model_rows"] = components.installed_model_rows(
+            _run_ollama_list
+        )
+
+    if "installed_model_rows" not in st.session_state:
+        refresh_models()
+
+    model_col, hosted_col = st.columns(2)
+    with model_col:
+        st.subheader("Installed models")
+        st.button("Refresh models", on_click=refresh_models, key="refresh_models")
+        rows = st.session_state.get("installed_model_rows") or []
+        if rows:
+            st.dataframe(
+                rows,
+                width="stretch",
+                alt="Installed Ollama models with size and modified date",
+            )
+        else:
+            st.caption("No Ollama models were listed.")
+
+    with hosted_col:
+        st.subheader("Hosted connection")
+        st.warning(
+            "Hosted connections are not implemented yet.",
+            icon=":material/construction:",
+        )
+        st.caption(
+            "No hosted connector exists in the backend. The form is disabled and no "
+            "connection attempt is made."
+        )
+        st.text_input("Provider", value="", disabled=True, key="hosted_provider")
+        st.text_input("Base URL", value="", disabled=True, key="hosted_base_url")
+        st.text_input("Model name", value="", disabled=True, key="hosted_model_name")
+        st.text_input(
+            "API key",
+            value="",
+            type="password",
+            disabled=True,
+            key="hosted_api_key",
+        )
+        st.button("Test connection", disabled=True, key="test_hosted_connection")
+
+    st.subheader("Model file upload")
+    st.caption(
+        "Accepted extensions: .gguf and .safetensors. This pipeline displays real "
+        "filename and size metadata only; it writes no file."
     )
-    st.warning("A real model run takes time. The benchmark calls the model once per task and then judges each completed task.")
-
-    if not st.button("Run benchmark", key="benchmark_run"):
+    uploaded = st.file_uploader("Choose a model file", type=None, key="model_file_upload")
+    if uploaded is None:
+        st.caption("No file selected.")
         return
 
-    with st.spinner(f"Running {int(limit)} benchmark tasks..."):
-        from src.evaluator.benchmark_runner import run_benchmark
+    payload = uploaded.getvalue()
+    result = components.validate_upload(uploaded.name, len(payload))
+    st.write(f"Filename: {result['filename']}")
+    st.write(f"Size: {result['size_bytes']:,} bytes")
+    st.write(f"Detected format: {result['detected_format']}")
+    if result["accepted"]:
+        st.caption(result["message"])
+    else:
+        st.error(result["message"])
 
-        run_entry = run_benchmark(limit=int(limit), judge_enabled=True)
+    stages = "".join(
+        theme.STAGE_TEMPLATE.format(
+            name=_escape(stage["name"]),
+            detail=_escape(stage["detail"]),
+            state=_escape(stage["state"]),
+        )
+        for stage in result["stages"]
+    )
+    st.html(f'<div class="narada-stage-grid">{stages}</div>')
 
-    st.session_state["active_run"] = run_entry
-    st.session_state["past_run_index"] = len(load_runs()) - 1
-    st.success(f"Completed run {run_entry.get('run_id', 'unknown')}.")
-    _render_summary(summarize_run(run_entry), "This run")
-    st.subheader("Tasks")
-    st.dataframe(_task_table_rows(run_entry), use_container_width=True)
 
-
-def _render_past_runs_tab() -> None:
-    """Show every saved run and the selected run's task table."""
-    st.header("Past runs")
-    runs = load_runs()
-    if not runs:
-        st.info("No saved runs were found in data/results_log.json.")
+def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
+    st.header("Comparison", icon=":material/compare_arrows:")
+    if len(runs) < 2:
+        st.info("At least two saved runs are required for comparison.")
         return
 
-    labels = [_run_label(run) for run in runs]
-    saved_index = st.session_state.get("past_run_index", len(runs) - 1)
-    if not isinstance(saved_index, int) or not 0 <= saved_index < len(runs):
-        saved_index = len(runs) - 1
+    labels = [components.run_label(run) for run in runs]
+    default_a = max(0, len(labels) - 2)
+    default_b = len(labels) - 1
+    label_a = st.selectbox("First run", options=labels, index=default_a, key="compare_first")
+    label_b = st.selectbox("Second run", options=labels, index=default_b, key="compare_second")
+    run_a = runs[labels.index(label_a)]
+    run_b = runs[labels.index(label_b)]
+    records_a = run_a.get("records") if isinstance(run_a.get("records"), list) else []
+    records_b = run_b.get("records") if isinstance(run_b.get("records"), list) else []
+    short_a = f"Run A ({components._text(run_a.get('run_id')) or 'unknown'})"
+    short_b = f"Run B ({components._text(run_b.get('run_id')) or 'unknown'})"
 
-    selected_label = st.selectbox("Run", options=labels, index=saved_index)
-    selected_index = labels.index(selected_label)
-    if selected_index != st.session_state.get("past_run_index"):
-        st.session_state["past_run_index"] = selected_index
-        st.session_state["active_run"] = runs[selected_index]
-        st.rerun()
+    _show_chart(
+        "comparison_verdicts",
+        charts.comparison_verdict_chart(records_a, records_b, short_a, short_b),
+    )
+    _show_chart(
+        "comparison_radar",
+        charts.comparison_radar_chart(records_a, records_b, short_a, short_b),
+    )
 
-    selected_run = runs[selected_index]
-    st.caption(_run_label(selected_run))
-    _render_summary(summarize_run(selected_run), "Selected run summary")
-    st.subheader("Tasks")
-    st.dataframe(_task_table_rows(selected_run), use_container_width=True)
+    comparison = components.compare_runs(run_a, run_b, short_a, short_b)
+    st.subheader("Written conclusion")
+    st.write(comparison["conclusion"])
+    st.caption("Rule-based from stored records; no model was called for this comparison.")
 
 
 def main() -> None:
-    """Render the dashboard with current run metrics above the tabs."""
-    st.set_page_config(page_title="NARADA", layout="wide")
-    st.title("NARADA — agent and benchmark evidence")
+    st.set_page_config(page_title="NARADA — evidence dashboard", layout="wide")
+    _render_theme()
 
     runs = load_runs()
-    active_run = st.session_state.get("active_run")
-    if not isinstance(active_run, dict):
-        active_run = runs[-1] if runs else None
-        if active_run is not None:
-            st.session_state["active_run"] = active_run
+    selected_run = _render_header(runs)
+    _render_kpis(selected_run if selected_run is not None else {})
 
-    if active_run is None:
-        st.caption("No benchmark run loaded yet.")
-    else:
-        _render_summary(summarize_run(active_run), "Current run summary")
-
-    ask_tab, benchmark_tab, past_tab = st.tabs(
-        ["Ask the agent", "Benchmark", "Past runs"]
+    ask_tab, details_tab, model_tab, comparison_tab = st.tabs(
+        ["Ask the agent", "Run details", "Model lab", "Comparison"]
     )
     with ask_tab:
         _render_ask_tab()
-    with benchmark_tab:
-        _render_benchmark_tab()
-    with past_tab:
-        _render_past_runs_tab()
+    with details_tab:
+        _render_run_details_tab(selected_run)
+    with model_tab:
+        _render_model_lab_tab()
+    with comparison_tab:
+        _render_comparison_tab(runs)
 
 
 if __name__ == "__main__":

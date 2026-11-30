@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from src.ui import app
+from src.ui import app, charts, components, theme
 
 
 class TestUi(unittest.TestCase):
@@ -109,6 +109,172 @@ class TestUi(unittest.TestCase):
             return_value="NAME ID SIZE MODIFIED\nllama3.2:latest abc 1.2GB now\n",
         ):
             self.assertEqual(app.list_installed_models(), ["llama3.2:latest"])
+
+    def test_kpi_values_use_judged_denominator_and_dashes_for_zero_denominators(self) -> None:
+        run = {
+            "records": [
+                {
+                    "task_id": "T1",
+                    "status": "completed",
+                    "duration_seconds": 2.0,
+                    "judge": {"verdict": "correct"},
+                },
+                {
+                    "task_id": "T2",
+                    "status": "completed",
+                    "duration_seconds": 4.0,
+                    "judge": {"verdict": "not_judged"},
+                },
+                {
+                    "task_id": "T3",
+                    "status": "failed",
+                    "duration_seconds": 6.0,
+                    "tool_events": [{"tool": "mock_order_status", "round": 1}],
+                },
+            ]
+        }
+        tiles = {tile["label"]: tile["value"] for tile in components.kpi_values(run)}
+        self.assertEqual(len(tiles), 6)
+        self.assertEqual(tiles["Total tasks"], "3")
+        self.assertEqual(tiles["Completed"], "2")
+        self.assertEqual(tiles["Failed"], "1")
+        self.assertEqual(tiles["Correct rate"], "100.0%")
+        self.assertEqual(tiles["Median duration"], "4.00s")
+        self.assertEqual(tiles["Tool-event share"], "33.3%")
+
+        empty_tiles = {
+            tile["label"]: tile["value"] for tile in components.kpi_values({"records": []})
+        }
+        for label in ("Correct rate", "Median duration", "Tool-event share"):
+            self.assertEqual(empty_tiles[label], "—")
+        for label in ("Total tasks", "Completed", "Failed"):
+            self.assertEqual(empty_tiles[label], "0")
+
+    def test_chart_builders_have_titles_subtitles_and_honest_empty_states(self) -> None:
+        meta = theme.CHART_META["verdict_distribution"]
+        self.assertIn("Verdict distribution", meta["title"])
+        self.assertTrue(meta["subtitle"])
+
+        empty_figure = charts.verdict_distribution_chart([])
+        self.assertEqual(len(empty_figure.data), 0)
+        self.assertIn("No tasks in this run.", str(empty_figure.layout.annotations[0].text))
+        self.assertIn("Verdict distribution", str(empty_figure.layout.title.text))
+
+        figure = charts.verdict_distribution_chart(
+            [
+                {"judge": {"verdict": "correct"}},
+                {"judge": {"verdict": "not_judged"}},
+            ]
+        )
+        self.assertEqual(len(figure.data), 1)
+        self.assertEqual(list(figure.data[0].x), [1, 0, 0, 1])
+        self.assertEqual(list(figure.data[0].y), list(components.VERDICT_KEYS))
+
+    def test_trace_nodes_only_show_steps_recorded_by_the_graph(self) -> None:
+        state = {
+            "question": "What is the status of ORD-101?",
+            "answer": "Shipped.",
+            "tool_events": [
+                {
+                    "tool": "mock_order_status",
+                    "arguments": {"order_id": "ORD-101"},
+                    "observation": "shipped",
+                    "round": 1,
+                    "error": None,
+                }
+            ],
+        }
+        labels = [node["label"] for node in components.trace_nodes(state)]
+        self.assertEqual(
+            labels,
+            ["Question", "Model call", "Tool call · round 1", "Observation", "Final answer"],
+        )
+
+        minimal = {"retrieval_score": 0.7, "tool_error": "retrieval failed"}
+        minimal_labels = [node["label"] for node in components.trace_nodes(minimal)]
+        self.assertEqual(minimal_labels, ["Retrieval", "Tool error"])
+        self.assertNotIn("Final answer", minimal_labels)
+        self.assertEqual(components.trace_nodes({}), [])
+
+    def test_upload_validation_accepts_supported_formats_but_never_claims_registration(self) -> None:
+        gguf = components.validate_upload("candidate.gguf", 2048)
+        safetensors = components.validate_upload("candidate.safetensors", 1024)
+        binary = components.validate_upload("candidate.bin", 1024)
+
+        self.assertTrue(gguf["accepted"])
+        self.assertEqual(gguf["detected_format"], "GGUF")
+        self.assertTrue(safetensors["accepted"])
+        self.assertEqual(safetensors["detected_format"], "Safetensors")
+        self.assertFalse(binary["accepted"])
+        self.assertEqual(binary["detected_format"], "unknown")
+        self.assertIn(".safetensors", binary["message"])
+
+        for result in (gguf, safetensors, binary):
+            stages = result["stages"]
+            self.assertEqual(
+                [stage["name"] for stage in stages],
+                ["Received", "Format checked", "Validated", "Registered"],
+            )
+            self.assertEqual(stages[-1]["state"], "notimplemented")
+            self.assertIn("not implemented", stages[-1]["detail"])
+            combined = (result["message"] + " " + " ".join(stage["detail"] for stage in stages)).lower()
+            self.assertNotIn("ready to run", combined)
+
+    def test_compare_runs_excludes_not_judged_and_limits_claims_to_shared_tasks(self) -> None:
+        run_a = {
+            "run_id": "run-a",
+            "records": [
+                {
+                    "task_id": "T1",
+                    "status": "completed",
+                    "judge": {"verdict": "correct"},
+                },
+                {
+                    "task_id": "T2",
+                    "status": "completed",
+                    "judge": {"verdict": "correct"},
+                },
+                {
+                    "task_id": "T3",
+                    "status": "completed",
+                    "tool_events": [{"tool": "mock_order_status", "round": 1}],
+                    "judge": {"verdict": "not_judged"},
+                },
+            ],
+        }
+        run_b = {
+            "run_id": "run-b",
+            "records": [
+                {
+                    "task_id": "T1",
+                    "status": "completed",
+                    "judge": {"verdict": "incorrect"},
+                },
+                {
+                    "task_id": "T2",
+                    "status": "completed",
+                    "judge": {"verdict": "not_judged"},
+                },
+                {
+                    "task_id": "T3",
+                    "status": "completed",
+                    "retrieval_score": 0.8,
+                    "judge": {"verdict": "not_judged"},
+                },
+            ],
+        }
+        comparison = components.compare_runs(run_a, run_b, "Run A (run-a)", "Run B (run-b)")
+        self.assertEqual(comparison["judged_counts"], {"a": 2, "b": 1})
+        self.assertEqual(comparison["common_judged"], ["T1"])
+        self.assertEqual(comparison["common_completed"], ["T1", "T2", "T3"])
+        self.assertEqual(comparison["rates"]["a"]["correct_rate"], 1.0)
+        self.assertEqual(comparison["rates"]["b"]["correct_rate"], 0.0)
+        self.assertLessEqual(len(comparison["conclusion"].split(". ")), 4)
+        self.assertIn("judged 2 tasks", comparison["conclusion"])
+        self.assertIn("judged 1", comparison["conclusion"])
+        self.assertIn("higher correct rate", comparison["conclusion"])
+        self.assertIn("tasks completed in both runs", comparison["conclusion"])
+        self.assertIn("excludes tasks not judged", comparison["conclusion"])
 
 
 if __name__ == "__main__":

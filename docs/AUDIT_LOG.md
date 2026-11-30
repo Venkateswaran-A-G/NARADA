@@ -1379,3 +1379,168 @@ Wait for the next task.
 **Commit message**
 
 feat(ui): add streamlit app showing real tool events
+
+---
+
+## AUD-009 — Rebuilt dashboard with charts, traces and model lab
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-009 |
+| Date and time | 2026-11-30 16:03:02 +05:30 (Asia/Kolkata) |
+| Task name | Rebuild the Streamlit page from real benchmark records and live graph calls |
+| Prompt summary | Read AGENTS.md and AUD-000 to AUD-007. Use Plotly and Altair only, system font stacks only, no external assets, no import-time network/model/file calls. Split UI into theme, charts, components and wiring-only app. Add six KPIs, eight charts, Ask tab, model lab and comparison. Keep five existing tests and add five. Prove the server, rerun nine regressions one at a time, append this entry only. |
+| Branch and commit | `main` / `b49adc2` |
+| Files created | `src/ui/theme.py`, `src/ui/charts.py`, `src/ui/components.py` |
+| Files modified | `src/ui/app.py`, `tests/test_ui.py`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+
+**Environment checks**
+
+`.\.venv\Scripts\python.exe -c "import streamlit, plotly, altair; print('streamlit', streamlit.__version__); print('plotly', plotly.__version__); print('altair', altair.__version__)"` printed `streamlit 1.67.0`, `plotly 7.2.0`, `altair 6.3.0`. No package was installed. No CDN URL, `@import`, `url(...)` or external font appears anywhere in `src/ui`.
+
+**Module contract**
+
+- `src/ui/theme.py` holds CSS strings, HTML templates and `CHART_META` only; it does not import Streamlit. The CSS uses `system-ui`, `-apple-system`, `BlinkMacSystemFont`, `Segoe UI`, Roboto, Helvetica, Arial and `ui-monospace` stacks. Glass panels use a thin cyan-to-violet gradient border, hover glow, uppercase micro-labels and monospace numerals. Exactly one animation exists: the two-second pulse on the live status pill.
+- `src/ui/charts.py` holds ten pure `plotly.graph_objects` figure builders. Each figure carries its title and subtitle in the layout; empty input yields zero traces and a plain-language annotation instead of a fabricated chart.
+- `src/ui/components.py` holds pure display values, table rows and validation. Its module level imports are `json`, `subprocess`, `Counter`, `Callable`/`Mapping`, `Path`, `median` and `Any`; the results file is read only inside `load_runs()` and `ollama list` is called only inside `list_installed_models()` / `installed_model_rows()`.
+- `src/ui/app.py` is wiring only. It re-exports `list_installed_models()`, `events_table_rows()`, `retrieval_caption()`, `verdict_caption()`, `load_runs()` and `summarize_run()` for the existing tests. The compiled graph is imported inside the Run callback, so no model, agent, runner or judge module loads at import time.
+- `tests/test_ui.py` keeps the original five tests and adds five: KPI denominators and dashes, chart titles and empty states, trace steps that only reflect recorded evidence, upload validation, and comparison limits.
+
+**Dashboard**
+
+The header shows `NARADA`, a status pill with the selected `run_id` and judging state, and a selector listing every run by `run_id`, model and task count. Six KPI tiles sit above the tabs: total tasks, completed, failed, correct rate over judged tasks, median duration and tool-event share. Zero denominators render as `—`, never zero.
+
+The Run details tab renders eight charts from the selected run: verdict distribution, duration by category, tool usage, tool rounds, judge score distribution, failure breakdown, retrieval score by verdict and a task timeline strip. A shared per-task table follows the charts.
+
+The Ask tab sends `question`, `model_name`, `use_tools`, `use_retrieval` and an optional `document_path` to `build_graph().invoke(payload)` and shows the answer panel, model badge, retrieval caption, retrieved text, horizontal trace and raw event JSON. Trace nodes are built only from steps present in the returned state; absent steps are omitted.
+
+The Model lab shows an Ollama table with Refresh. The Comparison tab lets the user choose two runs, shows a grouped verdict bar and a radar of correct, tool-use, grounded and failure rates, then prints a rule-based conclusion of at most four sentences. It excludes `not_judged` from both sides and states that the claim is limited to tasks both runs completed.
+
+**Panels marked not implemented**
+
+- Hosted connection: the Provider, Base URL, Model name and API key fields and the Test connection button are disabled; the panel says `Hosted connections are not implemented yet.` No connector exists in the backend and no connection attempt is made.
+- Model file upload, Registered stage: `not implemented — metadata registration only; the model is unavailable for execution.` The Received, Format checked and Validated stages display only filename and size metadata. `.gguf` and `.safetensors` are accepted for metadata display; `.bin` is rejected. No false readiness claim is made and no mock chart is shown for either panel.
+
+**Security**
+
+The API key input is password-masked and disabled. No API key is written to disk or logged, and no hosted endpoint is contacted. Widget values live only in `st.session_state` while the page is running.
+
+**Commands run**
+
+1. `.\.venv\Scripts\python.exe -c "import sys; from src.ui import app, charts, components, theme; print('imported', app.DEFAULT_MODEL, len(theme.CHART_META)); print('agent_graph_loaded', any(m == 'src.agent.graph' for m in sys.modules)); print('runner_loaded', any(m == 'src.evaluator.benchmark_runner' for m in sys.modules)); print('judge_loaded', any(m == 'src.evaluator.judge' for m in sys.modules)); print('plots', len(charts.verdict_distribution_chart(components.load_runs()[-1]['records']).data))"` → `imported llama3.2:latest 10` / `agent_graph_loaded False` / `runner_loaded False` / `judge_loaded False` / `plots 1`.
+2. `.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_apptest_probe.py"` → bare-mode `missing ScriptRunContext` warning; `APP_TEST_EXCEPTIONS 0` / `APP_TEST_TABS 4` / `APP_TEST_BUTTONS 3` / `APP_TEST_SELECTBOXES 4`.
+3. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_ui.py -v` → `Ran 10 tests in 0.039s` / `OK`.
+4. Server proof: `.\.venv\Scripts\python.exe -m streamlit run src/ui/app.py --server.headless true` started by `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_streamlit_probe.ps1`; the probe fetched the parsed URL, then stopped the process. Verbatim output appears below.
+5. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_dataset.py -v` → `Ran 7 tests in 0.007s` / `OK`.
+6. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_agent_retrieval.py -v` → `Ran 2 tests in 8.001s` / `OK` (HF Hub unauthenticated warning and loading-weights progress).
+7. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_agent_tools.py -v` → `Ran 7 tests in 0.011s` / `OK`.
+8. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_benchmark_runner.py -v` → `Ran 7 tests in 0.073s` / `OK`.
+9. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_judge.py -v` → `Ran 7 tests in 0.002s` / `OK`.
+10. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_retriever.py -v` → `Ran 7 tests in 4.634s` / `OK` (HF Hub warning and loading-weights progress).
+11. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_model_selection.py -v` → `Ran 3 tests in 1.239s` / `OK` (one `ResourceWarning: unclosed <socket.socket ... raddr=('127.0.0.1', 11434)>`).
+12. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_mock_tools.py -v` → `Ran 4 tests in 0.034s` / `OK`.
+13. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_real_apis.py -v` → `Ran 6 tests in 0.000s` / `OK (skipped=1)`; the skip is the `NARADA_LIVE_WEATHER`-gated live test.
+14. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_ui.py -v` → `Ran 10 tests in 0.039s` / `OK` (final rerun after all regressions).
+15. `.\.venv\Scripts\python.exe -m compileall -q src/ui tests/test_ui.py` → no output, exit code 0.
+16. `Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"; git status --short; git diff --numstat; git branch --show-current; git rev-parse --short HEAD` → `2026-11-30 16:03:02 +05:30`; modified `src/ui/app.py` and `tests/test_ui.py`, untracked `src/ui/charts.py`, `src/ui/components.py`, `src/ui/theme.py`; `276 332 src/ui/app.py`, `167 1 tests/test_ui.py`; branch `main`, commit `b49adc2`. Git warned that LF in the two modified files will be replaced by CRLF when Git next touches them.
+17. Line counts: `src/ui/app.py` 299, `src/ui/charts.py` 400, `src/ui/components.py` 673, `src/ui/theme.py` 268, `tests/test_ui.py` 256.
+
+**Server start output, verbatim**
+
+```text
+PARSED_URL http://localhost:8501
+HTTP_STATUS 200
+PROCESS_EXIT 
+STREAMLIT_OUTPUT_BEGIN
+
+  You can now view your Streamlit app in your browser.
+
+  Local URL: http://localhost:8501
+  Network URL: http://192.168.1.10:8501
+  External URL: http://27.7.112.230:8501
+
+2026-11-30 16:03:32.348 Uvicorn server started on :::8501
+STREAMLIT_OUTPUT_END
+TRACEBACK_FOUND false
+```
+
+`PROCESS_EXIT` is blank because the probe killed the process without exposing an exit code. No traceback appeared in either redirected stream. The AppTest run above is the evidence that the app script itself executes without an exception; the HTTP probe proves the server is reachable.
+
+**Test results**
+
+| Suite | Tests | Status | Notes |
+|---|---|---|---|
+| `test_ui.py` | 10 | OK (`Ran 10 tests in 0.039s` / `OK`) | five kept, five added |
+| `test_dataset.py` | 7 | OK (`Ran 7 tests in 0.007s` / `OK`) | unchanged |
+| `test_agent_retrieval.py` | 2 | OK (`Ran 2 tests in 8.001s` / `OK`) | unchanged; HF Hub warning |
+| `test_agent_tools.py` | 7 | OK (`Ran 7 tests in 0.011s` / `OK`) | unchanged |
+| `test_benchmark_runner.py` | 7 | OK (`Ran 7 tests in 0.073s` / `OK`) | unchanged |
+| `test_judge.py` | 7 | OK (`Ran 7 tests in 0.002s` / `OK`) | unchanged |
+| `test_retriever.py` | 7 | OK (`Ran 7 tests in 4.634s` / `OK`) | unchanged; HF Hub warning |
+| `test_model_selection.py` | 3 | OK (`Ran 3 tests in 1.239s` / `OK`) | unchanged; one socket warning |
+| `test_mock_tools.py` | 4 | OK (`Ran 4 tests in 0.034s` / `OK`) | unchanged |
+| `test_real_apis.py` | 6 | OK (`Ran 6 tests in 0.000s` / `OK (skipped=1)`) | unchanged; one gated live skip |
+
+**Files and their state**
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `src/ui/theme.py` | CSS, templates and chart metadata | implemented | No Streamlit import, no external asset, one animation only |
+| `src/ui/charts.py` | Ten pure Plotly figures | implemented | No Streamlit import; every chart has title, subtitle and empty state |
+| `src/ui/components.py` | Pure display values and validation | implemented | File read and Ollama call happen inside functions only |
+| `src/ui/app.py` | Streamlit wiring | implemented | Widgets, callbacks and layout only; legacy helpers re-exported |
+| `tests/test_ui.py` | Ten unittest tests | implemented | unittest only; no fixture, no bare assert |
+| `docs/AUDIT_LOG.md` | Evidence log | appended | AUD-009 appended; AUD-000 to AUD-007 not rewritten |
+| Forbidden packages (`src/agent`, `src/tools`, `src/retrieval`, `src/evaluator/judge.py`, runner logic) | out of scope | untouched | Not edited this task |
+
+**What works**
+
+- All 10 UI tests and all nine unchanged regression suites pass with the expected counts and status lines.
+- The headless server starts on `http://localhost:8501`, returns HTTP 200, and prints no traceback.
+- AppTest executes the whole page with zero exceptions and finds the four tabs.
+- Importing `src.ui.app`, `src.ui.charts`, `src.ui.components` and `src.ui.theme` loads no agent graph, runner or judge module.
+- The two panels without a backend say `not implemented` explicitly and show no mock chart.
+
+**What is missing**
+
+- No screenshot or human visual review of the new layout.
+- No live question was submitted through the running app; the Ask tab is covered by the pure trace tests and the AppTest execution.
+- No hosted connector, model binary validator or model registration backend exists; those panels remain disabled or labelled not implemented.
+
+**What is unverified**
+
+- Whether the dark glass theme, hover glow and status-pulse animation look correct on a real browser screen in bright-room conditions.
+- Whether Plotly hover interactions and the timeline strip remain readable at every browser width.
+- Whether `ollama list` parses correctly for every possible CLI output; the unit test uses a representative header and one model line.
+
+**Risks found**
+
+- Altair 6.3.0 is installed and available, but all ten figures are built with Plotly because that is the richer option for boxes, histograms and radar; no external chart asset is loaded.
+- The results file now contains a 100-task run, so the comparison and timeline can be dense; no aggregation beyond the stated KPIs is computed.
+- The upload pipeline reads uploaded bytes in memory to size the file; it writes no file and registers no model.
+
+**Decisions taken**
+
+- Kept pure display logic out of `app.py` so the helpers are unittest-importable without a Streamlit runtime.
+- Used `theme=None` for Plotly charts so the figure's own dark palette is preserved, with accessibility text supplied through `alt`.
+- Counted correct rate only over `correct`, `incorrect` and `inconclusive` verdicts; `not_judged` is shown as its own chart category but excluded from correct-rate denominators and comparison rates.
+- Limited comparison claims to tasks both runs completed and stated that limit in the conclusion.
+- Labelled the hosted connection and the registration stage `not implemented` instead of inventing data.
+
+**Known gaps**
+
+- No FastAPI/middleware work, no browser automation, no screenshot, no live benchmark run from this UI and no commit.
+- No attempt was made to install or configure a hosted connector or model registry.
+
+**Unproven claims**
+
+the dashboard displays stored results faithfully; it does not verify the answers, and no human has reviewed the layout
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+feat(ui): rebuild dashboard with charts traces and model lab
