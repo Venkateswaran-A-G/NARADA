@@ -134,6 +134,14 @@ def _extract_tool_evidence(state: Any) -> tuple[list[Any], str | None]:
     return events, error
 
 
+def _derive_use_tools(task: dict[str, Any]) -> bool:
+    """Opt into tools only when the existing tool_required column is non-empty."""
+    raw_tool_required = task.get("tool_required")
+    if raw_tool_required is None:
+        return False
+    return bool(str(raw_tool_required).strip())
+
+
 def _resolve_run_model_name(records: list[dict[str, Any]]) -> str:
     """Derive run-level model_name strictly from records without guessing from env vars."""
     distinct_models = {
@@ -154,11 +162,13 @@ def run_single_task(
     task_id = str(task["task_id"])
     question = str(task["question"])
     use_retrieval = bool(task.get("use_retrieval", False))
+    use_tools = _derive_use_tools(task)
     document_path = task.get("document_path")
 
     invoke_payload: dict[str, Any] = {
         "question": question,
         "use_retrieval": use_retrieval,
+        "use_tools": use_tools,
     }
     if document_path:
         invoke_payload["document_path"] = document_path
@@ -197,6 +207,7 @@ def run_single_task(
                 "retrieved_text_truncated": retrieved_text_truncated,
                 "tool_events": tool_events,
                 "tool_error": tool_error,
+                "use_tools": use_tools,
             }
 
         return {
@@ -218,6 +229,7 @@ def run_single_task(
             "retrieved_text_truncated": retrieved_text_truncated,
             "tool_events": tool_events,
             "tool_error": tool_error,
+            "use_tools": use_tools,
         }
     except Exception as exc:
         duration_seconds = time.perf_counter() - start_time
@@ -240,6 +252,7 @@ def run_single_task(
             "retrieved_text_truncated": False,
             "tool_events": [],
             "tool_error": None,
+            "use_tools": use_tools,
         }
 
 

@@ -740,3 +740,140 @@ Report the blocker to the human. Decide separately whether tool binding should b
 **Commit message**
 
 feat(agent): add tool calling loop with recorded tool events
+
+---
+
+## AUD-004A — Tools are opt-in per task
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-004A |
+| Date and time | 2026-11-30 14:33:45 +05:30 (Asia/Kolkata) |
+| Task name | Fix the no-tool regression by offering tools only when requested |
+| Prompt summary | Read AGENTS.md, AUD-004 and the failing retrieval test. Add optional `use_tools` state, bind tools only when true, derive `use_tools` from non-empty `tool_required` in the runner without adding a CSV column, validate missing required arguments before executing a tool, keep the 3-round limit and event structure, add a seventh mocked test, verify all suites one at a time, capture two real observations, append this entry. Do not edit `tests/test_agent_retrieval.py`. |
+| Branch and commit | `main` / `a488edf` |
+| Files created | none |
+| Files modified | `src/agent/state.py`, `src/agent/nodes.py`, `src/evaluator/benchmark_runner.py`, `tests/test_agent_tools.py`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+
+**Root cause**
+
+AUD-004 bound all 26 registered tools on every `ask_llm` call. For a retrieval-only question, the real `llama3.2:latest` model emitted a spurious `get_current_weather` call with `{}`, so the node invoked the model twice and `tests/test_agent_retrieval.py::test_retrieved_context_reaches_model` failed its `spy.assert_called_once()` check. The no-tool path depended on model behaviour instead of being guaranteed by the node.
+
+**Fix**
+
+- Added optional `use_tools: NotRequired[bool]` to `State`; no existing keys changed.
+- `ask_llm` now creates the candidate model and calls `bind_tools(BOUND_TOOLS)` only when `state.get("use_tools", False)` is truthy. When false or absent, the plain candidate model receives the original prompt string exactly once.
+- `run_single_task` derives `use_tools` from the existing `tool_required` column: `None` or empty/whitespace → `False`; any non-empty string → `True`. It passes that value to the graph and records it as `use_tools` on completed, missing-answer and exception records. No CSV column was added.
+- Before executing a registered tool, the loop checks the tool's JSON-schema `required` list. Missing names produce an error event without invoking the tool; the same error string is sent to the model as the `ToolMessage` observation, so the model can continue.
+- The 3-round limit and the exact five-key event structure remain unchanged. Successful events still carry the tool's string output and `error=None`; unknown tools still return `error: tool not available: <name>`.
+
+`tests/test_agent_retrieval.py` was **not modified**. `git status --short` before this entry listed only the four source/test files above; the retrieval test was absent from the modified list.
+
+**Commands run**
+
+1. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_agent_retrieval.py -v` → `Ran 2 tests in 7.572s` / `OK`
+2. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_agent_tools.py -v` → `Ran 7 tests in 0.011s` / `OK`
+3. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_benchmark_runner.py -v` → `Ran 7 tests in 0.054s` / `OK`
+4. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_judge.py -v` → `Ran 6 tests in 0.003s` / `OK`
+5. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_retriever.py -v` → `Ran 7 tests in 4.565s` / `OK` (HF Hub unauthenticated warning; loading-weights progress)
+6. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_model_selection.py -v` → `Ran 3 tests in 1.618s` / `OK`
+7. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_mock_tools.py -v` → `Ran 4 tests in 0.043s` / `OK`
+8. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_real_apis.py -v` → `Ran 6 tests in 0.000s` / `OK (skipped=1)`
+9. `.\\.venv\\Scripts\\python.exe -c "from src.agent.graph import build_graph; g=build_graph(); r=g.invoke({'question':'What is the status of order ORD-101?','use_tools':True}); print(r.get('answer')); print(r.get('tool_events')); print(r.get('model_name'))"` → observation A below.
+10. `.\\.venv\\Scripts\\python.exe -c "from unittest.mock import patch; from langchain_ollama import ChatOllama; from src.agent.graph import build_graph; orig=ChatOllama.invoke; calls=[]; f=lambda self,*a,**k:(calls.append(a[0]), orig(self,*a,**k))[1]; p=patch.object(ChatOllama,'invoke',autospec=True,side_effect=f); p.start(); r=build_graph().invoke({'question':'Which tool stores vectors and finds similar information?','use_retrieval':True,'use_tools':False}); p.stop(); print(len(calls)); print(r.get('tool_events')); print(r.get('answer'))"` → observation B below (HF Hub unauthenticated warning; loading-weights progress).
+11. `Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"; git status --short; git diff --numstat; git branch --show-current; git rev-parse --short HEAD` → `2026-11-30 14:33:45 +05:30`; modified `src/agent/nodes.py` (+24/−2), `src/agent/state.py` (+1/−0), `src/evaluator/benchmark_runner.py` (+13/−0), `tests/test_agent_tools.py` (+35/−8); branch `main`, commit `a488edf`. Git warned that LF in `src/agent/nodes.py` and `tests/test_agent_tools.py` will be replaced by CRLF when Git next touches them.
+
+**Test results**
+
+| Suite | Tests | Status | Notes |
+|---|---|---|---|
+| `test_agent_retrieval.py` | 2 | OK (`Ran 2 tests in 7.572s` / `OK`) | Not edited; proves the no-tool path |
+| `test_agent_tools.py` | 7 | OK (`Ran 7 tests in 0.011s` / `OK`) | Six existing tests now pass `use_tools=True`; seventh proves no tools are offered when false |
+| `test_benchmark_runner.py` | 7 | OK (`Ran 7 tests in 0.054s` / `OK`) | Runner records derived `use_tools` |
+| `test_judge.py` | 6 | OK (`Ran 6 tests in 0.003s` / `OK`) | unchanged |
+| `test_retriever.py` | 7 | OK (`Ran 7 tests in 4.565s` / `OK`) | unchanged |
+| `test_model_selection.py` | 3 | OK (`Ran 3 tests in 1.618s` / `OK`) | unchanged |
+| `test_mock_tools.py` | 4 | OK (`Ran 4 tests in 0.043s` / `OK`) | unchanged |
+| `test_real_apis.py` | 6 | OK (`Ran 6 tests in 0.000s` / `OK (skipped=1)`) | 5 offline pass, 1 live skipped |
+
+**Real observation A — `use_tools=True`, order question, verbatim**
+
+```text
+The status of order ORD-101 is "shipped".
+[{'tool': 'mock_order_status', 'arguments': {'order_id': 'ORD-101'}, 'observation': 'shipped', 'round': 1, 'error': None}]
+llama3.2:latest
+```
+
+**Real observation B — `use_tools=False`, retrieval question, verbatim**
+
+```text
+1
+[]
+Qdrant.
+```
+
+The first line is the number of `ChatOllama.invoke` calls. The second is `tool_events`.
+
+**Red-team finding**
+
+When offered 26 tools in AUD-004, `llama3.2:latest` invented a `get_current_weather` tool call with empty arguments for a retrieval-only question. The fix does not rely on the model refraining; it removes the tools from that path entirely.
+
+**Files and their state**
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `src/agent/state.py` | Optional `use_tools` flag | implemented | One new optional boolean; existing keys unchanged |
+| `src/agent/nodes.py` | Conditional binding and argument validation | implemented | No `bind_tools` call without opt-in; missing arguments are not executed |
+| `src/evaluator/benchmark_runner.py` | Derived task flag | implemented | `use_tools` derived from existing `tool_required`, no CSV change |
+| `tests/test_agent_tools.py` | Seven mocked tests | implemented | Existing six opt in; new seventh proves no-tool path |
+| `docs/AUDIT_LOG.md` | Evidence log | appended | AUD-004A appended; AUD-004 not rewritten |
+| `tests/test_agent_retrieval.py` | Regression proof | untouched | Explicitly not modified |
+
+**What works**
+
+- All eight suites pass with exact counts 2, 7, 7, 6, 7, 3, 4 and 6 (one skipped).
+- The real no-tool retrieval path made exactly one model call, returned empty `tool_events`, and answered `Qdrant.`.
+- The real tool-enabled order path still called `mock_order_status` and recorded one correctly shaped event.
+- Missing required arguments are detected before execution and returned to the model as the observation.
+
+**What is missing**
+
+- No dataset or UI work was started, and no commit was made.
+- No judge verdict was produced for either real observation.
+
+**What is unverified**
+
+- Whether non-empty `tool_required` values in every future CSV row truly mean a tool is needed.
+- Whether the model always supplies valid arguments for other questions when tools are offered.
+- Whether the new missing-argument path behaves identically across all 26 tool schemas.
+
+**Risks found**
+
+- A CSV row with a non-empty placeholder such as `none` in `tool_required` will opt into tools because the rule is purely non-empty.
+- The loop still trusts model-supplied arguments beyond the required-name check.
+- The real observations are single-run evidence, not reliability evidence.
+
+**Decisions taken**
+
+- Opt-in is explicit state, not inferred from question text inside `ask_llm`.
+- Runner derives the flag from the existing column instead of requiring a schema change.
+- Missing-argument errors are recorded with the error text in both `observation` and `error`, and sent back to the model.
+- AUD-004 was appended to, not rewritten.
+
+**Known gaps**
+
+- No agent prompt tuning, dataset expansion or UI display.
+- Single real observation per path.
+
+**Unproven claims**
+
+one real question shows what llama3.2:latest did once; it does not show the model chooses the right tool for other questions, and no answer was judged here
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+fix(agent): offer tools only when a task requests them

@@ -15,6 +15,15 @@ def _tool_calls(response):
     return list(getattr(response, "tool_calls", None) or [])
 
 
+def _missing_required_arguments(tool, arguments):
+    """Return required argument names absent from the model-supplied arguments."""
+    schema = getattr(tool, "args_schema", None)
+    required = []
+    if schema is not None and hasattr(schema, "model_json_schema"):
+        required = schema.model_json_schema().get("required", [])
+    return [name for name in required if name not in arguments]
+
+
 def _tool_event(name, arguments, observation, round_number, error):
     return {
         "tool": name,
@@ -50,6 +59,7 @@ def ask_llm(state: State):
     question = state["question"]
     model_name = state.get("model_name", "llama3.2:latest")
     use_retrieval = state.get("use_retrieval", False)
+    use_tools = bool(state.get("use_tools", False))
     document_path = state.get("document_path", None)
     model_input = question
     retrieval_score = None
@@ -68,7 +78,9 @@ def ask_llm(state: State):
             f"Question: {question}"
         )
 
-    model = create_candidate_model(model_name).bind_tools(BOUND_TOOLS)
+    model = create_candidate_model(model_name)
+    if use_tools:
+        model = model.bind_tools(BOUND_TOOLS)
     response = model.invoke(model_input)
     tool_calls = _tool_calls(response)
 
@@ -107,11 +119,21 @@ def ask_llm(state: State):
                     error,
                 )
 
+            missing = _missing_required_arguments(TOOL_REGISTRY[name], arguments)
+            if missing:
+                error = (
+                    f"error: missing required arguments for {name}: "
+                    f"{', '.join(missing)}"
+                )
+                tool_events.append(_tool_event(name, arguments, error, round_number, error))
+                tool_messages.append(ToolMessage(content=error, tool_call_id=call_id))
+                continue
+
             try:
                 observation = TOOL_REGISTRY[name].invoke(arguments)
             except Exception as exc:
                 error = f"error: tool call failed: {name}: {exc}"
-                tool_events.append(_tool_event(name, arguments, None, round_number, error))
+                tool_events.append(_tool_event(name, arguments, error, round_number, error))
                 tool_messages.append(ToolMessage(content=error, tool_call_id=call_id))
                 continue
 

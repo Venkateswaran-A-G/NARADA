@@ -53,7 +53,9 @@ class TestAgentTools(unittest.TestCase):
         with patch("src.agent.nodes.create_candidate_model", return_value=model), patch.object(
             BaseTool, "invoke", autospec=True, side_effect=spy_invoke
         ) as spy:
-            result = ask_llm({"question": "What is the status of order ORD-101?"})
+            result = ask_llm(
+                {"question": "What is the status of order ORD-101?", "use_tools": True}
+            )
 
         self.assertEqual(result["answer"], "Order ORD-101 is shipped.")
         self.assertEqual(spy.call_count, 1)
@@ -78,7 +80,7 @@ class TestAgentTools(unittest.TestCase):
             ]
         )
         with patch("src.agent.nodes.create_candidate_model", return_value=model):
-            result = ask_llm({"question": "Status of ORD-101?"})
+            result = ask_llm({"question": "Status of ORD-101?", "use_tools": True})
 
         self.assertEqual(len(result["tool_events"]), 1)
         event = result["tool_events"][0]
@@ -96,7 +98,9 @@ class TestAgentTools(unittest.TestCase):
     def test_no_tool_call_returns_plain_answer_with_empty_events(self):
         model = FakeModel([AIMessage(content="Paris")])
         with patch("src.agent.nodes.create_candidate_model", return_value=model):
-            result = ask_llm({"question": "What is the capital of France?"})
+            result = ask_llm(
+                {"question": "What is the capital of France?", "use_tools": True}
+            )
 
         self.assertEqual(
             result,
@@ -112,7 +116,7 @@ class TestAgentTools(unittest.TestCase):
     def test_unknown_tool_returns_error_and_never_invents_answer(self):
         model = FakeModel([_tool_reply("missing_tool", {"value": 1})])
         with patch("src.agent.nodes.create_candidate_model", return_value=model):
-            result = ask_llm({"question": "Use missing_tool."})
+            result = ask_llm({"question": "Use missing_tool.", "use_tools": True})
 
         self.assertEqual(result["answer"], "error: tool not available: missing_tool")
         self.assertEqual(
@@ -138,7 +142,7 @@ class TestAgentTools(unittest.TestCase):
             ]
         )
         with patch("src.agent.nodes.create_candidate_model", return_value=model):
-            result = ask_llm({"question": "Keep checking orders."})
+            result = ask_llm({"question": "Keep checking orders.", "use_tools": True})
 
         self.assertEqual(result["answer"], "error: tool loop limit reached")
         self.assertEqual(result["tool_error"], "error: tool loop limit reached")
@@ -156,15 +160,18 @@ class TestAgentTools(unittest.TestCase):
                 AIMessage(content="I could not check that order."),
             ]
         )
-        with patch("src.agent.nodes.create_candidate_model", return_value=model):
-            result = ask_llm({"question": "Check order ORD-101."})
+        with patch("src.agent.nodes.create_candidate_model", return_value=model), patch.object(
+            BaseTool, "invoke", autospec=True
+        ) as invoke_spy:
+            result = ask_llm({"question": "Check order ORD-101.", "use_tools": True})
 
         self.assertEqual(result["answer"], "I could not check that order.")
+        invoke_spy.assert_not_called()
         self.assertEqual(len(result["tool_events"]), 1)
         event = result["tool_events"][0]
         self.assertEqual(event["tool"], "mock_order_status")
         self.assertEqual(event["arguments"], {"wrong": "ORD-101"})
-        self.assertIsNone(event["observation"])
+        self.assertEqual(event["observation"], event["error"])
         self.assertEqual(event["round"], 1)
         self.assertIsInstance(event["error"], str)
         self.assertIn("order_id", event["error"])
@@ -173,6 +180,26 @@ class TestAgentTools(unittest.TestCase):
                 isinstance(message, ToolMessage) and event["error"] in message.content
                 for message in model.inputs[1]
             )
+        )
+
+    def test_use_tools_false_offers_no_tools_and_invokes_once(self):
+        model = FakeModel([AIMessage(content="Qdrant stores vectors.")])
+        with patch("src.agent.nodes.create_candidate_model", return_value=model):
+            result = ask_llm(
+                {
+                    "question": "Which tool stores vectors and finds similar information?",
+                    "use_tools": False,
+                }
+            )
+
+        self.assertEqual(result["answer"], "Qdrant stores vectors.")
+        self.assertEqual(result["tool_events"], [])
+        self.assertIsNone(model.bound_tools)
+        self.assertNotIn("bind", model.events)
+        self.assertEqual(len(model.inputs), 1)
+        self.assertEqual(
+            model.inputs[0],
+            "Which tool stores vectors and finds similar information?",
         )
 
 

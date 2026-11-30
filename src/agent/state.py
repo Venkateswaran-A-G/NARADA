@@ -14,3 +14,4 @@ class State(TypedDict):
     retrieved_text_truncated: NotRequired[bool]
     tool_events: NotRequired[list[dict[str, Any]]]
     tool_error: NotRequired[str]
+    use_tools: NotRequired[bool]
