@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import time
@@ -286,9 +287,16 @@ def run_benchmark(
     judge_enabled: bool = True,
     judge_model_name: str = DEFAULT_JUDGE_MODEL,
     judge_model_obj: Any | None = None,
+    limit: int | None = None,
 ) -> dict[str, Any]:
-    """Run all tasks in the benchmark CSV, record results, and append the run."""
+    """Run tasks in the benchmark CSV, optionally limiting to the first N rows."""
     tasks = load_benchmark_tasks(csv_path)
+    if limit is not None:
+        if isinstance(limit, bool) or not isinstance(limit, int):
+            raise ValueError("limit must be an integer or None")
+        if limit < 0:
+            raise ValueError("limit must be non-negative")
+        tasks = tasks[:limit]
     records = [
         run_single_task(task=task, graph_obj=graph_obj)
         for task in tasks
@@ -328,7 +336,15 @@ def run_benchmark(
 
 
 def main() -> None:
-    run_benchmark(judge_enabled=True)
+    parser = argparse.ArgumentParser(description="Run the NARADA benchmark.")
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Run only the first N tasks; omit to run every row.",
+    )
+    args = parser.parse_args()
+    run_benchmark(judge_enabled=True, limit=args.limit)
 
 
 if __name__ == "__main__":

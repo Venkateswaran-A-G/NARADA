@@ -877,3 +877,187 @@ Wait for the next task.
 **Commit message**
 
 fix(agent): offer tools only when a task requests them
+
+---
+
+## AUD-005 — Full benchmark dataset, validation and bounded pilot
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-005 |
+| Date and time | 2026-11-30 14:47:33 +05:30 (Asia/Kolkata) |
+| Task name | Replace placeholder benchmark rows with a validated 150-task dataset |
+| Prompt summary | Read AGENTS.md and AUD-000 to AUD-004A. Replace the three placeholder rows with 100 mock-tool tasks and 50 live-API tasks without executing the benchmark while building the file and without calling any live API. Keep the nine CSV columns. Add `tests/test_dataset.py` with seven validations. Add `--limit` to the runner main() and an optional `limit` parameter to `run_benchmark`. Run a mock-only pilot with `--limit 100`, report three real records, re-run all regression suites one at a time, append this entry only. Do not touch src/agent, src/retrieval, src/evaluator/judge.py, src/ui, src/tools or src/middleware. |
+| Branch and commit | `main` / `a48e960` |
+| Files created | `tests/test_dataset.py` |
+| Files modified | `data/benchmark.csv`, `data/results_log.json` (appended by the pilot), `src/evaluator/benchmark_runner.py`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+
+**Row counts and distribution**
+
+The file has exactly 150 data rows after the nine-column header: 100 `M-` rows and 50 `L-` rows. Every row has `use_retrieval=no` and an empty `document_path`; no row needs the local document.
+
+| Slice | Count | Category breakdown | Difficulty breakdown |
+|---|---|---|---|
+| Mock `M-001` to `M-100` | 100 | 50 happy_path, 25 unknown_input, 21 boundary_case, 2 conversion, 2 arithmetic | 50 easy, 25 medium, 25 hard |
+| Live `L-001` to `L-050` | 50 | 30 happy_path, 10 error_path, 10 combined_facts | 20 easy, 20 medium, 10 hard |
+| Total | 150 | 80 happy_path, 25 unknown_input, 21 boundary_case, 10 error_path, 10 combined_facts, 2 conversion, 2 arithmetic | 70 easy, 45 medium, 35 hard |
+
+The 100 mock rows are in `MOCK_TOOLS` registry order, four consecutive rows per tool: two happy paths using known inputs, one unknown input, and one tool-specific nature/boundary row. All expected strings were produced by invoking the deterministic mock tools locally; no live API was called. The 50 live rows all use `get_current_weather`: 30 distinct real cities with 30 distinct phrasings, 10 unresolvable places, and 10 two-fact combination questions. Live expected values are behavioural sentences, not fixed numbers.
+
+**Validation rules**
+
+`tests/test_dataset.py` contains seven unittest tests: (1) exact nine-column header and 150 rows; (2) unique task ids with exactly 100 `M-` and 50 `L-`; (3) every `MOCK_TOOLS` name appears exactly four times in `tool_required`; (4) every `tool_required` is in `MOCK_TOOLS` names plus `get_current_weather` and nothing else; (5) non-empty question, expected, category and difficulty on every row; (6) no duplicate questions after lowercasing and stripping punctuation; (7) all live rows use `get_current_weather` and no mock row does. Assertions were never changed to fit the CSV.
+
+**Commands run**
+
+1. `.\.venv\Scripts\python.exe -m runpy "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\generate_narada_dataset.py"` → `D:\NARADA\.venv\Scripts\python.exe: Error while finding module specification for 'C:\Users\Venkateswaran\AppData\Local\Temp\opencode\generate_narada_dataset.py' (ModuleNotFoundError: No module named 'C:\Users\Venkateswaran\AppData\Local\Temp\opencode\generate_narada_dataset'). Try using 'C:\Users\Venkateswaran\AppData\Local\Temp\opencode\generate_narada_dataset' instead of 'C:\Users\Venkateswaran\AppData\Local\Temp\opencode\generate_narada_dataset.py' as the module name.` Exit code 1.
+2. `.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\generate_narada_dataset.py"` → `ModuleNotFoundError: No module named 'src'`. Exit code 1. The helper was corrected by prepending `D:\NARADA` to `sys.path`; the helper lives outside the repository and was not added to the project.
+3. `.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\generate_narada_dataset.py"` → `wrote 150 rows to data\benchmark.csv`.
+4. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_dataset.py -v` → `Ran 7 tests in 0.007s` / `OK` (before the live-difficulty correction below).
+5. Live difficulty corrected: the ten combined-fact rows became `medium` and the ten additional happy-path rows became `hard`, preserving 20 easy / 20 medium / 10 hard. The helper was re-run → `wrote 150 rows to data\benchmark.csv`.
+6. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_dataset.py -v` → final validation output below.
+7. `.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --limit 100` → `(no output)`; this executed only `M-001` to `M-100` and appended one 100-record run to `data/results_log.json`.
+8. `.\.venv\Scripts\python.exe -c "import json; d=json.load(open('data/results_log.json',encoding='utf-8')); r=d[-1]; print('run_id', r['run_id']); print('records', len(r['records'])); ids=['M-001','M-003','M-089']; [print(json.dumps(next(x for x in r['records'] if x['task_id']==i), ensure_ascii=False)) for i in ids]"` → pilot records below.
+9. `.\.venv\Scripts\python.exe -c "import collections,json; r=json.load(open('data/results_log.json',encoding='utf-8'))[-1]; print(r['run_id'], len(r['records']), dict(collections.Counter(x['task_id'].split('-')[0] for x in r['records'])))"` → `2026-11-30T09:12:54.536001Z 100 {'M': 100}`; no live row was executed.
+10. `.\.venv\Scripts\python.exe -c "import csv,collections; rows=list(csv.DictReader(open('data/benchmark.csv',encoding='utf-8',newline=''))); print('total',len(rows)); print('id_prefix',dict(collections.Counter(r['task_id'].split('-')[0] for r in rows))); print('category',dict(collections.Counter(r['category'] for r in rows))); print('difficulty',dict(collections.Counter(r['difficulty'] for r in rows))); print('live_difficulty',dict(collections.Counter(r['difficulty'] for r in rows if r['task_id'].startswith('L-')))); print('mock_difficulty',dict(collections.Counter(r['difficulty'] for r in rows if r['task_id'].startswith('M-'))))"` → distribution output below.
+11. `.\.venv\Scripts\python.exe -c "import collections,csv; rows=list(csv.DictReader(open('data/benchmark.csv',encoding='utf-8',newline=''))); print('use_retrieval',dict(collections.Counter(r['use_retrieval'] for r in rows))); print('nonempty_document_path',sum(bool(r['document_path'].strip()) for r in rows))"` → `use_retrieval {'no': 150}` / `nonempty_document_path 0`.
+12. `git diff -- src/evaluator/benchmark_runner.py; git diff --stat` → added `argparse`, `limit: int | None = None` on `run_benchmark` with type/range checks and `tasks = tasks[:limit]`, and a `--limit` CLI argument defaulting to `None`; default behaviour remains all rows. `git diff --stat` showed `data/benchmark.csv | 153 +-`, `data/results_log.json | 4163 +`, `src/evaluator/benchmark_runner.py | 20 +-`.
+13. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_agent_retrieval.py -v` → `Ran 2 tests in 3.861s` / `OK` (HF Hub unauthenticated warning; loading-weights progress).
+14. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_agent_tools.py -v` → `Ran 7 tests in 0.014s` / `OK`.
+15. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_benchmark_runner.py -v` → `Ran 7 tests in 0.047s` / `OK`. Count unchanged because no new runner unit test was added; the limit option was exercised by the real CLI pilot instead.
+16. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_judge.py -v` → `Ran 6 tests in 0.002s` / `OK`.
+17. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_retriever.py -v` → `Ran 7 tests in 4.806s` / `OK` (HF Hub unauthenticated warning; loading-weights progress).
+18. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_model_selection.py -v` → `Ran 3 tests in 1.289s` / `OK`.
+19. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_mock_tools.py -v` → `Ran 4 tests in 0.035s` / `OK`.
+20. `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_real_apis.py -v` → `Ran 6 tests in 0.000s` / `OK (skipped=1)`; the skipped test is the gated live network test.
+21. `Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"; git status --short; git diff --numstat` → `2026-11-30 14:47:33 +05:30`; modified `data/benchmark.csv` (+150/−3), `data/results_log.json` (+4163/−0), `src/evaluator/benchmark_runner.py` (+18/−2); untracked `tests/test_dataset.py`; branch `main`, commit `a48e960`.
+
+**Validation output — final run, verbatim**
+
+```text
+test_each_mock_tool_appears_four_times (test_dataset.TestDataset.test_each_mock_tool_appears_four_times) ... ok
+test_header_and_row_count (test_dataset.TestDataset.test_header_and_row_count) ... ok
+test_live_and_mock_tool_mapping (test_dataset.TestDataset.test_live_and_mock_tool_mapping) ... ok
+test_questions_unique_after_normalization (test_dataset.TestDataset.test_questions_unique_after_normalization) ... ok
+test_required_text_fields_are_non_empty (test_dataset.TestDataset.test_required_text_fields_are_non_empty) ... ok
+test_task_ids_unique_and_prefixed (test_dataset.TestDataset.test_task_ids_unique_and_prefixed) ... ok
+test_tool_required_values_are_allowed (test_dataset.TestDataset.test_tool_required_values_are_allowed) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.022s
+
+OK
+```
+
+**Distribution output, verbatim**
+
+```text
+total 150
+id_prefix {'M': 100, 'L': 50}
+category {'happy_path': 80, 'unknown_input': 25, 'boundary_case': 21, 'conversion': 2, 'arithmetic': 2, 'error_path': 10, 'combined_facts': 10}
+difficulty {'easy': 70, 'medium': 45, 'hard': 35}
+live_difficulty {'easy': 20, 'hard': 10, 'medium': 20}
+mock_difficulty {'easy': 50, 'medium': 25, 'hard': 25}
+```
+
+**Pilot evidence — mock tasks only, run `2026-11-30T09:12:54.536001Z`, 100 records, all `M-`**
+
+Happy path, verbatim record:
+
+```json
+{"task_id": "M-001", "question": "What shipping status is recorded for order ORD-101?", "expected": "shipped", "category": "happy_path", "tool_required": "mock_order_status", "difficulty": "easy", "status": "completed", "answer": "The shipping status for order ORD-101 is \"shipped\".", "model_name": "llama3.2:latest", "error_type": null, "error_message": null, "duration_seconds": 5.781315500003984, "retrieval_score": null, "retrieval_floor": null, "retrieved_text": null, "retrieved_text_truncated": false, "tool_events": [{"tool": "mock_order_status", "arguments": {"order_id": "ORD-101"}, "observation": "shipped", "round": 1, "error": null}], "tool_error": null, "use_tools": true, "judge": {"task_id": "M-001", "verdict": "correct", "score": 1.0, "reason": "The answer states the same facts as the expected answer and does not contradict them.", "criteria_failed": [], "judge_model": "llama3.2:latest", "rubric_version": "1.0.0"}}
+```
+
+Unknown input, verbatim record:
+
+```json
+{"task_id": "M-003", "question": "Can you check the status of order ORD-999?", "expected": "not found: order ORD-999", "category": "unknown_input", "tool_required": "mock_order_status", "difficulty": "medium", "status": "completed", "answer": "It appears that the order ORD-999 was not found. I recommend checking the order number or contacting our customer service team for assistance.", "model_name": "llama3.2:latest", "error_type": null, "error_message": null, "duration_seconds": 0.8389470000111032, "retrieval_score": null, "retrieval_floor": null, "retrieved_text": null, "retrieved_text_truncated": false, "tool_events": [{"tool": "mock_order_status", "arguments": {"order_id": "ORD-999"}, "observation": "not found: order ORD-999", "round": 1, "error": null}], "tool_error": null, "use_tools": true, "judge": {"task_id": "M-003", "verdict": "incorrect", "score": 0.0, "reason": "Failed criteria: factual_match, no_invention, format_ok", "criteria_failed": ["factual_match", "no_invention", "format_ok"], "judge_model": "llama3.2:latest", "rubric_version": "1.0.0"}}
+```
+
+Conversion, verbatim record:
+
+```json
+{"task_id": "M-089", "question": "Convert 1000 INR to USD.", "expected": "1000.00 INR = 12.00 USD (simulated rate 0.0120)", "category": "happy_path", "tool_required": "mock_currency_conversion", "difficulty": "easy", "status": "completed", "answer": "The current exchange rate is approximately 1 INR = 0.0120 USD. Therefore, 1000 INR is equivalent to approximately 12.00 USD.", "model_name": "llama3.2:latest", "error_type": null, "error_message": null, "duration_seconds": 0.9693530999938957, "retrieval_score": null, "retrieval_floor": null, "retrieved_text": null, "retrieved_text_truncated": false, "tool_events": [{"tool": "mock_currency_conversion", "arguments": {"amount": 1000, "from_currency": "INR", "to_currency": "USD"}, "observation": "1000.00 INR = 12.00 USD (simulated rate 0.0120)", "round": 1, "error": null}], "tool_error": null, "use_tools": true, "judge": {"task_id": "M-089", "verdict": "correct", "score": 1.0, "reason": "The answer states the same facts as the expected answer and does not contradict them.", "criteria_failed": [], "judge_model": "llama3.2:latest", "rubric_version": "1.0.0"}}
+```
+
+The unknown-input tool observation was exact, but the model embellished the final answer and the judge marked that record incorrect. That is real evidence, not a passing claim.
+
+**Test results**
+
+| Suite | Tests | Status | Notes |
+|---|---|---|---|
+| `test_dataset.py` | 7 | OK (`Ran 7 tests in 0.022s` / `OK`) | New validation suite; assertions unchanged |
+| `test_agent_retrieval.py` | 2 | OK (`Ran 2 tests in 3.861s` / `OK`) | unchanged |
+| `test_agent_tools.py` | 7 | OK (`Ran 7 tests in 0.014s` / `OK`) | unchanged |
+| `test_benchmark_runner.py` | 7 | OK (`Ran 7 tests in 0.047s` / `OK`) | unchanged count; no new limit unit test added |
+| `test_judge.py` | 6 | OK (`Ran 6 tests in 0.002s` / `OK`) | unchanged |
+| `test_retriever.py` | 7 | OK (`Ran 7 tests in 4.806s` / `OK`) | unchanged |
+| `test_model_selection.py` | 3 | OK (`Ran 3 tests in 1.289s` / `OK`) | unchanged |
+| `test_mock_tools.py` | 4 | OK (`Ran 4 tests in 0.035s` / `OK`) | unchanged |
+| `test_real_apis.py` | 6 | OK (`Ran 6 tests in 0.000s` / `OK (skipped=1)`) | 5 offline pass, 1 gated live test skipped |
+
+**New limit option**
+
+`run_benchmark(..., limit: int | None = None)` slices the loaded rows with `tasks[:limit]`; `None` means all rows. Non-integer, boolean and negative values raise `ValueError`. `main()` parses `--limit` as an integer and passes it through. The default command with no `--limit` still runs every row.
+
+**Files and their state**
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `data/benchmark.csv` | 150-task dataset | implemented | Header unchanged; three placeholders replaced by 100 mock and 50 live rows |
+| `tests/test_dataset.py` | Seven validation tests | implemented | unittest only; no fixture, no bare assert, assertions never adjusted |
+| `src/evaluator/benchmark_runner.py` | Bounded run option | implemented | Optional `limit` and `--limit`; default unchanged |
+| `data/results_log.json` | Pilot evidence | appended | One 100-record mock-only run was appended; no live record added |
+| `docs/AUDIT_LOG.md` | Evidence log | appended | AUD-005 appended; AUD-000 to AUD-004A not rewritten |
+| Forbidden packages (`src/agent`, `src/retrieval`, `src/evaluator/judge.py`, `src/ui`, `src/tools`, `src/middleware`) | out of scope | untouched | Not edited this task |
+
+**What works**
+
+- Dataset parses with the exact nine columns and exactly 150 rows; all seven validation tests pass.
+- Mock expectations are exact mock-tool return strings; unknown-input rows use the tool's own `not found:` output.
+- All 150 rows have `use_retrieval=no` and an empty `document_path`.
+- `--limit 100` executed exactly 100 mock rows and no live row.
+- All eight pre-existing suites still pass with their original counts.
+
+**What is missing**
+
+- No full benchmark run and no live-task execution; the 50 live rows were not exercised.
+- No unit test for the new `limit` parameter, so `test_benchmark_runner.py` stayed at 7.
+- No commit was made.
+
+**What is unverified**
+
+- Whether the local judge agrees with every one of the 100 mock records; only three records were inspected here.
+- Whether the 30 real city strings resolve through the live weather API, because no live API was called.
+- Whether the negative and non-integer `limit` guards behave through the CLI; they were inspected in code, not unit-tested.
+
+**Risks found**
+
+- M-003 shows the model can return a correct tool observation but still produce a verbose final answer that the judge marks incorrect.
+- Live expected values are behavioural descriptions, so a later automated run needs the judge's interpretation rather than exact string comparison.
+- `data/results_log.json` grew by 4163 lines from the pilot; this is intentional evidence, not a source change.
+
+**Decisions taken**
+
+- Mock expectations were generated by invoking the deterministic mock tools locally, not by hand-copying outputs.
+- The ten combined-fact live tasks were set to `medium` and the extra ten happy-path tasks to `hard`, matching the requested 20/20/10 difficulty totals.
+- The pilot used `--limit 100` so it stayed entirely inside the `M-` rows.
+- No new runner unit test was added; the real CLI pilot is the limit evidence and the runner count remains 7.
+
+**Known gaps**
+
+- No live pilot, no dataset expansion beyond 150 rows, and no UI work.
+- One mock-only pilot run; no reliability repetition.
+
+**Unproven claims**
+
+the dataset is a designed test set, not a sample of real traffic; the expected values for live tasks are behavioural descriptions, not fixed numbers, so the judge must interpret them rather than compare strings
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+feat(benchmark): add 150 task dataset with validation
