@@ -465,15 +465,20 @@ def run_benchmark(
     limit: int | None = None,
     offset: int = 0,
     model_name: str | None = None,
+    provider: str = "ollama",
+    base_url: str | None = None,
 ) -> dict[str, Any]:
     """Run tasks in the benchmark CSV, optionally from an offset with one requested model."""
     started_dt = _utc_now()
     started_clock = time.perf_counter()
     tasks = _slice_tasks(load_benchmark_tasks(csv_path), offset=offset, limit=limit)
-    records = [
-        run_single_task(task=task, graph_obj=graph_obj, model_name=model_name)
-        for task in tasks
-    ]
+    from src.agent.model_factory import candidate_model_config
+
+    with candidate_model_config(provider=provider, base_url=base_url):
+        records = [
+            run_single_task(task=task, graph_obj=graph_obj, model_name=model_name)
+            for task in tasks
+        ]
 
     for record in records:
         if judge_enabled:
@@ -609,6 +614,18 @@ def main() -> None:
         help="Model name to place in graph state; omit to keep the graph default.",
     )
     parser.add_argument(
+        "--provider",
+        choices=("ollama", "hosted"),
+        default="ollama",
+        help="Candidate model provider. Defaults to local Ollama.",
+    )
+    parser.add_argument(
+        "--base-url",
+        type=str,
+        default=None,
+        help="Base URL for an OpenAI-compatible hosted provider.",
+    )
+    parser.add_argument(
         "--rejudge",
         type=str,
         default=None,
@@ -623,12 +640,16 @@ def main() -> None:
     if args.rejudge:
         rejudge_run(run_id=args.rejudge)
         return
+    if args.provider == "hosted":
+        print("Judge provider: local llama3.2:latest")
     run_benchmark(
         csv_path=args.dataset,
         judge_enabled=True,
         limit=args.limit,
         offset=args.offset,
         model_name=args.model,
+        provider=args.provider,
+        base_url=args.base_url,
     )
 
 

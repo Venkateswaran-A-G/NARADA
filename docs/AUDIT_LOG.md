@@ -5789,3 +5789,121 @@ The two new tests cover a genuine store failure remaining failed and the retriev
 ### Unproven claim
 
 "two off-corpus questions show the floor firing on this corpus; the honest-refusal behaviour under the floor is shown on two tasks only."
+
+## AUD-013 — OpenAI-compatible hosted client
+
+| Field | Content |
+|---|---|
+| Entry ID | `AUD-013` |
+| Date | `2026-11-30` |
+| Scope | Add an optional OpenAI-compatible candidate client, offline HTTP tests, and a local fake-server demonstration. |
+| Files added | `src/models/hosted.py`, `scripts/fake_openai_server.py`, `scripts/hosted_demo.py`, `tests/test_hosted.py` |
+| Files modified | `src/agent/model_factory.py`, `src/evaluator/benchmark_runner.py`, `data/results_log.json`, `docs/AUDIT_LOG.md` |
+| Frozen by request | Dataset files, rubric, rule markers, `src/agent/nodes.py`, and all pre-existing run records. |
+| Tests | Hosted-only `Ran 14 tests in 0.006s` / `OK`; full suite `Ran 103 tests in 8.655s` / `OK (skipped=1)`. All hosted HTTP tests use `httpx.MockTransport`; no hosted test accesses the network. |
+| Commit | Not committed or pushed. Intended message: `feat(models): add openai compatible hosted client with real error reporting` |
+
+### Client and key handling
+
+`src/models/hosted.py` implements `HostedClient` using `httpx`, normalizes a trailing slash, posts the configured model and messages to `/chat/completions`, and returns `choices[0].message.content`. Configuration validation happens before the HTTP request. `HostedAdapter.invoke()` returns an object with `.content` and `.text`. Tool binding raises `NotImplementedError` with an explicit unsupported-tools message. The client repr redacts the key; non-success error messages do not include it, and response-body errors redact it before reporting.
+
+The candidate model factory reads the hosted key only from `NARADA_HOSTED_API_KEY` or Streamlit session state. Missing keys produce `no API key set: export NARADA_HOSTED_API_KEY`. There is no key CLI argument, no key in model repr or results, and no key value in this audit entry.
+
+### Error mapping
+
+| Condition | Reported message |
+|---|---|
+| HTTP 401 or 403 | `unauthorized: the API key was rejected` |
+| HTTP 404 | `not found: check the base URL path and the model name` |
+| HTTP 429 | `rate limited by the host` |
+| Timeout | `timed out after <n>s` |
+| Connection error | `cannot reach host: <exception class>` |
+| HTTP 5xx | `host error <status>` |
+| Other non-2xx | `unexpected status <status>: <first 200 response-body characters, with key redacted>` |
+
+There are no retries or silent fallbacks.
+
+### Provider wiring and unchanged default
+
+The runner adds `--provider {ollama,hosted}` (default `ollama`) and `--base-url`; `--model` supplies the hosted model name. Candidate selection is carried through a context-local model configuration, leaving `src/agent/nodes.py` unchanged. The judge stays local `llama3.2:latest`; hosted runs print `Judge provider: local llama3.2:latest`.
+
+Command:
+
+```text
+.\\.venv\\Scripts\\python.exe -m src.evaluator.benchmark_runner --limit 2
+```
+
+Run `2026-11-30T16:06:55.029378Z` output:
+
+```text
+RUN_ID 2026-11-30T16:06:55.029378Z MODEL llama3.2:latest
+RECORD M-001 status=completed answer=The shipping status for order ORD-101 is "shipped". error_type=null retrieval_score=null retrieval_floor=null retrieval_below_floor=false retrieved_text=null
+RECORD M-002 status=completed answer=The current state of ORD-102 is "delivered". error_type=null retrieval_score=null retrieval_floor=null retrieval_below_floor=false retrieved_text=null
+```
+
+The default Ollama path completed both tasks. This run was appended; no pre-existing run record was edited.
+
+### Offline tests
+
+`tests/test_hosted.py` has 14 tests covering: 200 message text and payload; 401 and 403; 404; 429; 5xx and other status bodies; timeout; connection-error class reporting; validation before requests; key redaction; adapter `.content`/`.text` and unsupported tools; LangChain message role mapping; environment-key factory selection; and missing-key refusal. Every request in these tests is handled by an injected `httpx.MockTransport`.
+
+Command:
+
+```text
+.\\.venv\\Scripts\\python.exe -m unittest tests.test_hosted -v
+```
+
+Final status:
+
+```text
+Ran 14 tests in 0.006s
+OK
+```
+
+### Local fake-server demonstration
+
+`scripts/fake_openai_server.py` uses only the Python standard library, binds to `127.0.0.1:9100`, serves `POST /v1/chat/completions`, returns a fixed completion with the received model name, and returns 401 unless the Authorization header matches the demo credential. It logs each HTTP request line. `scripts/hosted_demo.py` reads its credential from the environment and sends a real client request.
+
+Commands invoked:
+
+```text
+.\\.venv\\Scripts\\python.exe -m scripts.fake_openai_server
+.\\.venv\\Scripts\\python.exe -m scripts.hosted_demo
+.\\.venv\\Scripts\\python.exe -m scripts.hosted_demo
+```
+
+Real client outputs:
+
+```text
+RETURNED_TEXT Fake completion for model demo
+unauthorized: the API key was rejected
+```
+
+Fake server output:
+
+```text
+Fake OpenAI-compatible server listening on http://127.0.0.1:9100
+POST /v1/chat/completions HTTP/1.1
+POST /v1/chat/completions HTTP/1.1
+```
+
+`SERVER_STOPPED True` was confirmed after the demonstration.
+
+### Full suite
+
+Command:
+
+```text
+.\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v
+```
+
+Final status from the real output:
+
+```text
+Ran 103 tests in 8.655s
+OK (skipped=1)
+```
+
+### Unproven claims
+
+"the hosted client is proven against a local mock and a local fake server; it has not been exercised against a commercial provider, whose exact error bodies may differ. Tool calling is unsupported on this path by design."

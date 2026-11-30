@@ -1,143 +1,135 @@
-"""Minimal OpenAI-compatible hosted chat client.
-
-Every expected failure is returned as a value. Error messages are deliberately
-generic: response bodies and exception text are never copied into the result,
-so an API key cannot be echoed back to the UI or a log.
-"""
+"""Small OpenAI-compatible chat client used by the optional hosted provider."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
-CHAT_COMPLETIONS_SUFFIX = "/chat/completions"
-DEFAULT_TIMEOUT_SECONDS = 60
-CONNECTION_TEST_TIMEOUT_SECONDS = 15
+
+class HostedClient:
+    def __init__(
+        self,
+        base_url: str,
+        model_name: str,
+        api_key: str,
+        timeout_seconds: float = 30,
+        *,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self.base_url = base_url
+        self.model_name = model_name
+        self.api_key = api_key
+        self.timeout_seconds = timeout_seconds
+        self._transport = transport
+        self._validate_config()
+
+    def _validate_config(self) -> None:
+        if not isinstance(self.base_url, str) or not self.base_url.startswith(("http://", "https://")):
+            raise ValueError("base_url must start with http:// or https://")
+        if not isinstance(self.model_name, str) or not self.model_name.strip():
+            raise ValueError("model_name must be non-empty")
+        if not isinstance(self.api_key, str) or not self.api_key.strip():
+            raise ValueError("api_key must be non-empty")
+        if not isinstance(self.timeout_seconds, (int, float)) or self.timeout_seconds <= 0:
+            raise ValueError("timeout_seconds must be positive")
+
+    @property
+    def endpoint(self) -> str:
+        return f"{self.base_url.rstrip('/')}/chat/completions"
+
+    def __repr__(self) -> str:
+        return (
+            f"HostedClient(base_url={self.base_url!r}, model_name={self.model_name!r}, "
+            f"api_key='[REDACTED]', timeout_seconds={self.timeout_seconds!r})"
+        )
+
+    def chat(self, messages: str | list[Any]) -> str:
+        if isinstance(messages, str):
+            payload_messages: list[dict[str, Any]] = [{"role": "user", "content": messages}]
+        elif isinstance(messages, list):
+            payload_messages = [self._message_payload(message) for message in messages]
+        else:
+            raise ValueError("messages must be a string or a list")
+
+        try:
+            with httpx.Client(timeout=self.timeout_seconds, transport=self._transport) as client:
+                response = client.post(
+                    self.endpoint,
+                    headers={"Authorization": f"Bearer {self.api_key}"},
+                    json={"model": self.model_name, "messages": payload_messages},
+                )
+        except httpx.TimeoutException as exc:
+            raise RuntimeError(f"timed out after {self.timeout_seconds:g}s") from None
+        except httpx.ConnectError as exc:
+            raise RuntimeError(f"cannot reach host: {type(exc).__name__}") from None
+
+        status = response.status_code
+        if status in (401, 403):
+            raise RuntimeError("unauthorized: the API key was rejected")
+        if status == 404:
+            raise RuntimeError("not found: check the base URL path and the model name")
+        if status == 429:
+            raise RuntimeError("rate limited by the host")
+        if 500 <= status <= 599:
+            raise RuntimeError(f"host error {status}")
+        if status < 200 or status >= 300:
+            body = response.text[:200].replace(self.api_key, "[REDACTED]")
+            raise RuntimeError(f"unexpected status {status}: {body}")
+
+        try:
+            data = response.json()
+            content = data["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError):
+            raise RuntimeError("invalid chat completion response") from None
+        if not isinstance(content, str):
+            raise RuntimeError("invalid chat completion response: message content is not text")
+        return content
+
+    @staticmethod
+    def _message_payload(message: Any) -> dict[str, Any]:
+        if isinstance(message, dict):
+            role = message.get("role")
+            content = message.get("content")
+        else:
+            role = getattr(message, "type", None)
+            content = getattr(message, "content", None)
+            role = {"human": "user", "ai": "assistant"}.get(role, role)
+        if role not in {"system", "user", "assistant"}:
+            raise ValueError("messages must contain system, user, or assistant roles")
+        return {"role": role, "content": content}
 
 
-def _failure(error_type: str, error_message: str) -> dict[str, Any]:
-    return {
-        "ok": False,
-        "error_type": error_type,
-        "error_message": error_message,
-    }
+@dataclass
+class HostedMessage:
+    content: str
+
+    @property
+    def text(self) -> str:
+        return self.content
 
 
-def _endpoint(base_url: Any) -> str | None:
-    """Normalise a base URL to the OpenAI-compatible chat completions URL."""
-    if not isinstance(base_url, str):
-        return None
-    text = base_url.strip().rstrip("/")
-    if not text.startswith(("http://", "https://")):
-        return None
-    if not text.endswith(CHAT_COMPLETIONS_SUFFIX):
-        text += CHAT_COMPLETIONS_SUFFIX
-    return text
+class HostedAdapter:
+    def __init__(self, client: HostedClient) -> None:
+        self._client = client
+
+    def invoke(self, messages: str | list[Any]) -> HostedMessage:
+        return HostedMessage(content=self._client.chat(messages))
+
+    def __getattr__(self, name: str) -> Any:
+        if name == "bind_tools":
+            raise NotImplementedError("tool calling is unsupported by the hosted client")
+        raise AttributeError(name)
 
 
-def _messages(messages: Any) -> list[dict[str, str]] | None:
-    """Copy only role/content string pairs accepted by a chat completions API."""
-    if isinstance(messages, (str, bytes)) or not isinstance(messages, Sequence):
-        return None
-    copied: list[dict[str, str]] = []
-    for item in messages:
-        if not isinstance(item, Mapping):
-            return None
-        role = item.get("role")
-        content = item.get("content")
-        if not isinstance(role, str) or not isinstance(content, str):
-            return None
-        copied.append({"role": role, "content": content})
-    return copied or None
-
-
-def chat(
+def create_hosted_adapter(
     base_url: str,
-    model: str,
-    api_key: str | None,
-    messages: Sequence[Mapping[str, str]],
-    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
-) -> dict[str, Any]:
-    """POST a chat request and return the first choice's message content."""
-    endpoint = _endpoint(base_url)
-    if endpoint is None:
-        return _failure("bad_response", "A valid http:// or https:// Base URL is required.")
-
-    model_text = model.strip() if isinstance(model, str) else ""
-    if not model_text:
-        return _failure("bad_response", "A model name is required.")
-
-    payload_messages = _messages(messages)
-    if payload_messages is None:
-        return _failure("bad_response", "At least one role/content chat message is required.")
-
-    try:
-        timeout_value = float(timeout_seconds)
-    except (TypeError, ValueError):
-        return _failure("bad_response", "The timeout value is invalid.")
-    if timeout_value <= 0:
-        return _failure("bad_response", "The timeout value must be positive.")
-
-    headers = {"Content-Type": "application/json"}
-    key_text = api_key.strip() if isinstance(api_key, str) else ""
-    if key_text:
-        headers["Authorization"] = f"Bearer {key_text}"
-
-    try:
-        with httpx.Client(timeout=httpx.Timeout(timeout_value)) as client:
-            response = client.post(
-                endpoint,
-                json={"model": model_text, "messages": payload_messages},
-                headers=headers,
-            )
-    except httpx.TimeoutException:
-        return _failure("timeout", "The hosted request timed out.")
-    except Exception as exc:
-        return _failure("http_error", f"The hosted request failed ({type(exc).__name__}).")
-
-    status = response.status_code
-    if status in (401, 403):
-        return _failure("auth_error", f"Hosted authentication failed (HTTP {status}).")
-    if status == 404:
-        return _failure("not_found", "The hosted endpoint or model was not found (HTTP 404).")
-    if not 200 <= status < 300:
-        return _failure("http_error", f"The hosted endpoint returned HTTP {status}.")
-
-    try:
-        payload = response.json()
-    except Exception:
-        return _failure("bad_response", "The hosted response was not valid JSON.")
-
-    if not isinstance(payload, Mapping):
-        return _failure("bad_response", "The hosted response was not a JSON object.")
-
-    choices = payload.get("choices")
-    if not isinstance(choices, Sequence) or isinstance(choices, (str, bytes)) or not choices:
-        return _failure("bad_response", "The hosted response contained no choices.")
-
-    first = choices[0]
-    if not isinstance(first, Mapping):
-        return _failure("bad_response", "The first hosted choice was not an object.")
-
-    message = first.get("message")
-    if not isinstance(message, Mapping):
-        return _failure("bad_response", "The first hosted choice had no message object.")
-
-    content = message.get("content")
-    if not isinstance(content, str):
-        return _failure("bad_response", "The first hosted message had no text content.")
-
-    return {"ok": True, "text": content}
-
-
-def test_connection(base_url: str, model: str, api_key: str | None) -> dict[str, Any]:
-    """Send a one-word prompt to verify that the hosted endpoint can reply."""
-    return chat(
-        base_url=base_url,
-        model=model,
-        api_key=api_key,
-        messages=[{"role": "user", "content": "ping"}],
-        timeout_seconds=CONNECTION_TEST_TIMEOUT_SECONDS,
+    model_name: str,
+    api_key: str,
+    timeout_seconds: float = 30,
+) -> HostedAdapter:
+    return HostedAdapter(
+        HostedClient(base_url, model_name, api_key, timeout_seconds=timeout_seconds)
     )

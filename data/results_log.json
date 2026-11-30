@@ -43820,5 +43820,123 @@
     "started_at": "2026-11-30T15:57:18.432364Z",
     "finished_at": "2026-11-30T15:57:23.872598Z",
     "duration_seconds": 5.440235799993388
+  },
+  {
+    "run_id": "2026-11-30T16:06:55.029378Z",
+    "model_name": "llama3.2:latest",
+    "records": [
+      {
+        "task_id": "M-001",
+        "question": "What shipping status is recorded for order ORD-101?",
+        "expected": "shipped",
+        "category": "happy_path",
+        "tool_required": "mock_order_status",
+        "difficulty": "easy",
+        "status": "completed",
+        "answer": "The shipping status for order ORD-101 is \"shipped\".",
+        "model_name": "llama3.2:latest",
+        "error_type": null,
+        "error_message": null,
+        "duration_seconds": 6.52022190002026,
+        "retrieval_score": null,
+        "retrieval_floor": null,
+        "retrieval_below_floor": false,
+        "retrieval_top_score": null,
+        "retrieved_text": null,
+        "retrieved_text_truncated": false,
+        "tool_events": [
+          {
+            "tool": "mock_order_status",
+            "arguments": {
+              "order_id": "ORD-101"
+            },
+            "observation": "shipped",
+            "round": 1,
+            "error": null
+          }
+        ],
+        "tool_error": null,
+        "use_tools": true,
+        "answer_malformed": false,
+        "answer_malformed_reason": "",
+        "judge": {
+          "task_id": "M-001",
+          "verdict": "correct",
+          "score": 1.0,
+          "reason": "Answer directly addresses the question in any reasonable style.",
+          "criteria_failed": [],
+          "judge_model": "llama3.2:latest",
+          "rubric_version": "1.3.0",
+          "decided_by": "judge",
+          "decided_by_rule": null
+        },
+        "decided_by": "judge",
+        "decided_by_rule": null
+      },
+      {
+        "task_id": "M-002",
+        "question": "Please tell me the current state of ORD-102.",
+        "expected": "delivered",
+        "category": "happy_path",
+        "tool_required": "mock_order_status",
+        "difficulty": "easy",
+        "status": "completed",
+        "answer": "The current state of ORD-102 is \"delivered\".",
+        "model_name": "llama3.2:latest",
+        "error_type": null,
+        "error_message": null,
+        "duration_seconds": 0.8321293999906629,
+        "retrieval_score": null,
+        "retrieval_floor": null,
+        "retrieval_below_floor": false,
+        "retrieval_top_score": null,
+        "retrieved_text": null,
+        "retrieved_text_truncated": false,
+        "tool_events": [
+          {
+            "tool": "mock_order_status",
+            "arguments": {
+              "order_id": "ORD-102"
+            },
+            "observation": "delivered",
+            "round": 1,
+            "error": null
+          }
+        ],
+        "tool_error": null,
+        "use_tools": true,
+        "answer_malformed": false,
+        "answer_malformed_reason": "",
+        "judge": {
+          "task_id": "M-002",
+          "verdict": "correct",
+          "score": 1.0,
+          "reason": "The answer directly addresses the question in any reasonable style, including extra sentences.",
+          "criteria_failed": [],
+          "judge_model": "llama3.2:latest",
+          "rubric_version": "1.3.0",
+          "decided_by": "judge",
+          "decided_by_rule": null
+        },
+        "decided_by": "judge",
+        "decided_by_rule": null
+      }
+    ],
+    "summary": {
+      "total_tasks": 2,
+      "correct": 2,
+      "incorrect": 0,
+      "inconclusive": 0,
+      "not_judged": 0,
+      "judged": 2,
+      "rubric_version": "1.3.0",
+      "judge_model": "llama3.2:latest",
+      "decided_by_rule": 0,
+      "decided_by_judge": 2,
+      "judge_enabled": true
+    },
+    "started_at": "2026-11-30T16:06:45.238602Z",
+    "finished_at": "2026-11-30T16:06:55.029378Z",
+    "duration_seconds": 9.79077610000968
   }
 ]
