@@ -67,6 +67,25 @@ def load_benchmark_tasks(csv_path: Path | str = DEFAULT_CSV_PATH) -> list[dict[s
     return tasks
 
 
+def _slice_tasks(
+    tasks: list[dict[str, Any]],
+    offset: int = 0,
+    limit: int | None = None,
+) -> list[dict[str, Any]]:
+    """Slice tasks by offset first and optional limit second."""
+    if isinstance(offset, bool) or not isinstance(offset, int):
+        raise ValueError("offset must be an integer")
+    if offset < 0:
+        raise ValueError("offset must be non-negative")
+    if limit is not None:
+        if isinstance(limit, bool) or not isinstance(limit, int):
+            raise ValueError("limit must be an integer or None")
+        if limit < 0:
+            raise ValueError("limit must be non-negative")
+        return tasks[offset : offset + limit]
+    return tasks[offset:]
+
+
 def _extract_answer(state: Any) -> tuple[bool, str | None]:
     """Extract answer strictly from state['answer']; never stringify the full state."""
     if not isinstance(state, Mapping):
@@ -296,16 +315,11 @@ def run_benchmark(
     judge_model_name: str = DEFAULT_JUDGE_MODEL,
     judge_model_obj: Any | None = None,
     limit: int | None = None,
+    offset: int = 0,
     model_name: str | None = None,
 ) -> dict[str, Any]:
-    """Run tasks in the benchmark CSV, optionally with one requested model."""
-    tasks = load_benchmark_tasks(csv_path)
-    if limit is not None:
-        if isinstance(limit, bool) or not isinstance(limit, int):
-            raise ValueError("limit must be an integer or None")
-        if limit < 0:
-            raise ValueError("limit must be non-negative")
-        tasks = tasks[:limit]
+    """Run tasks in the benchmark CSV, optionally from an offset with one requested model."""
+    tasks = _slice_tasks(load_benchmark_tasks(csv_path), offset=offset, limit=limit)
     records = [
         run_single_task(task=task, graph_obj=graph_obj, model_name=model_name)
         for task in tasks
@@ -353,13 +367,24 @@ def main() -> None:
         help="Run only the first N tasks; omit to run every row.",
     )
     parser.add_argument(
+        "--offset",
+        type=int,
+        default=0,
+        help="Skip the first N tasks; use with --limit for a slice. Default is 0.",
+    )
+    parser.add_argument(
         "--model",
         type=str,
         default=None,
         help="Model name to place in graph state; omit to keep the graph default.",
     )
     args = parser.parse_args()
-    run_benchmark(judge_enabled=True, limit=args.limit, model_name=args.model)
+    run_benchmark(
+        judge_enabled=True,
+        limit=args.limit,
+        offset=args.offset,
+        model_name=args.model,
+    )
 
 
 if __name__ == "__main__":

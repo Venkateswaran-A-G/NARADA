@@ -2175,3 +2175,385 @@ Wait for the next task.
 **Commit message**
 
 fix(ui): default to a real run and draw honest charts
+
+---
+
+## AUD-008 — First full 150-task run, offset support and manual verdict review
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-008 |
+| Date and time | 2026-11-30 17:30:01 +05:30 (Asia/Kolkata) |
+| Task name | Record the existing full 150-task run and add offset-only runner support |
+| Prompt summary | Use the existing run `2026-11-30T11:26:53.766102Z`; do not run the benchmark again; add `--offset` only if missing; print anomalies, one live record, duration statistics and per-category verdicts; manually review three incorrect verdicts without changing them; append this audit entry; run one full unittest discovery command. |
+| Branch and commit | `main` / `6b0e31e` |
+| Files created | none in the repository; throwaway probe `C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_full_run_probe.py` was created outside the repository |
+| Files modified | `src/evaluator/benchmark_runner.py`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+
+**Scope and constraints observed**
+
+- `docs/AUDIT_LOG.md` was read first; `AUD-008` did not exist, so it was appended after `AUD-009B` rather than inserted into or used to rewrite earlier entries.
+- The existing run was read from `data/results_log.json`. No benchmark, judge, agent, model or tool run was started by this task. No new run was appended and `data/results_log.json` was not edited.
+- `src/evaluator/benchmark_runner.py` had no `--offset` support. A pure `_slice_tasks()` helper was added; `run_benchmark(..., offset: int = 0)` applies offset before limit; `main()` exposes `--offset` with default `0`.
+- `.env` was not read, printed or modified. `.venv` was not modified. No package was installed. No git commit, push, checkout or reset was run.
+- No verdict, record, summary or dataset row was changed.
+
+**Commands run**
+
+1. Read standing rules and audit state:
+
+```text
+read D:\NARADA\AGENTS.md
+grep AUD-008 docs/AUDIT_LOG.md
+git log --format='%H %s' -15
+git branch --show-current
+git rev-parse --short HEAD
+```
+
+`grep AUD-008 docs/AUDIT_LOG.md` found no matches. `git branch --show-current` printed `main`. `git rev-parse --short HEAD` printed `6b0e31e`.
+
+2. Confirm the existing run:
+
+```text
+.\.venv\Scripts\python.exe -c "import json; runs=json.load(open('data/results_log.json',encoding='utf-8')); target='2026-11-30T11:26:53.766102Z'; found=[r for r in runs if r.get('run_id')==target]; print('RUNS',len(runs)); print('FOUND',len(found)); r=found[0] if found else {}; print('KEYS',list(r.keys())); print('SUMMARY',r.get('summary')); print('RECORDS',len(r.get('records',[]))); print('FIRST',r.get('records',[{}])[0])"
+```
+
+Output:
+
+```text
+RUNS 10
+FOUND 1
+KEYS ['run_id', 'model_name', 'records', 'summary']
+SUMMARY {'total_tasks': 150, 'correct': 121, 'incorrect': 29, 'inconclusive': 0, 'not_judged': 0, 'judged': 150, 'rubric_version': '1.1.0', 'judge_model': 'llama3.2:latest', 'judge_enabled': True}
+RECORDS 150
+FIRST {'task_id': 'M-001', 'question': 'What shipping status is recorded for order ORD-101?', 'expected': 'shipped', 'category': 'happy_path', 'tool_required': 'mock_order_status', 'difficulty': 'easy', 'status': 'completed', 'answer': 'The shipping status for order ORD-101 is "shipped".', 'model_name': 'llama3.2:latest', 'error_type': None, 'error_message': None, 'duration_seconds': 0.9614431000081822, 'retrieval_score': None, 'retrieval_floor': None, 'retrieved_text': None, 'retrieved_text_truncated': False, 'tool_events': [{'tool': 'mock_order_status', 'arguments': {'order_id': 'ORD-101'}, 'observation': 'shipped', 'round': 1, 'error': None}], 'tool_error': None, 'use_tools': True, 'judge': {'task_id': 'M-001', 'verdict': 'correct', 'score': 1.0, 'reason': 'The answer conveys the required fact and is supported by the tool observation.', 'criteria_failed': [], 'judge_model': 'llama3.2:latest', 'rubric_version': '1.1.0'}}
+```
+
+3. Inspect runner arguments before the change:
+
+```text
+grep "offset|add_argument|def main|def run|start_time|wall|duration" src/evaluator/benchmark_runner.py
+```
+
+There was no `offset` match. `run_benchmark` had `limit` but no `offset`, and `main()` had only `--limit` and `--model`.
+
+4. Offset proof and all Step 2/3 data:
+
+```text
+.\.venv\Scripts\python.exe "C:\Users\Venkateswaran\AppData\Local\Temp\opencode\narada_full_run_probe.py"
+```
+
+5. CLI wiring checks, neither of which ran the benchmark because `run_benchmark` was mocked:
+
+```text
+.\.venv\Scripts\python.exe -c "import sys; from unittest.mock import patch; sys.path.insert(0, r'D:\NARADA'); from src.evaluator import benchmark_runner as br; argv=['benchmark_runner.py','--offset','2','--limit','2']; p=patch.object(sys,'argv',argv); q=patch.object(br,'run_benchmark'); p.start(); mocked=q.start(); br.main(); print('MAIN_KWARGS', mocked.call_args.kwargs); q.stop(); p.stop()"
+```
+
+Output:
+
+```text
+MAIN_KWARGS {'judge_enabled': True, 'limit': 2, 'offset': 2, 'model_name': None}
+```
+
+```text
+.\.venv\Scripts\python.exe -c "import sys; from unittest.mock import patch; sys.path.insert(0, r'D:\NARADA'); from src.evaluator import benchmark_runner as br; p=patch.object(sys,'argv',['benchmark_runner.py']); q=patch.object(br,'run_benchmark'); p.start(); mocked=q.start(); br.main(); print('DEFAULT_KWARGS', mocked.call_args.kwargs); q.stop(); p.stop()"
+```
+
+Output:
+
+```text
+DEFAULT_KWARGS {'judge_enabled': True, 'limit': None, 'offset': 0, 'model_name': None}
+```
+
+6. Sum of stored task durations, as a non-wall-clock diagnostic:
+
+```text
+.\.venv\Scripts\python.exe -c "import json; runs=json.load(open('data/results_log.json',encoding='utf-8')); r=next(x for x in runs if x['run_id']=='2026-11-30T11:26:53.766102Z'); d=[x['duration_seconds'] for x in r['records']]; print('SUM_DURATION', sum(d)); print('MIN',min(d)); print('MEDIAN',__import__('statistics').median(d)); print('MAX',max(d))"
+```
+
+Output:
+
+```text
+SUM_DURATION 654.1383420000784
+MIN 0.5450308000436053
+MEDIAN 1.0328311499906704
+MAX 441.14484959997935
+```
+
+**Commit SHAs from `git log`**
+
+Command:
+
+```text
+git log --format='%H %s' -15
+```
+
+Verbatim output:
+
+```text
+6b0e31e2df21fb3c74aa544667841a23557fee77 fix(ui): default to a real run and draw honest charts
+089fcbb3be9db887b05163280f9cd39fe4fde23c feat(models): add hosted client model import and per-model runs
+682313b73e27a55b9d058f39510f0a990137b09a feat(ui): rebuild dashboard with charts traces and model lab
+b49adc21318b08913847ac273ee3207ed2b26a7d updated plotly in requirements
+d3e26f59f01f59ebb3578c2caa4b530129106d6e feat(ui): add streamlit app showing real tool events
+1c35b04b3b76f9dc7a78f3de55ca900c1170049c chore(deps): add streamlit to requirements
+6a7518988357fb299f9309ca479d4dbc92481eb5 fix(evaluator): judge facts not phrasing and show it tool evidence
+fd7000be7a1b8dc09d5fc78a2c1fc27467c07a26 feat(benchmark): add 150 task dataset with validation
+a48e9603c8533c4c0feb6bf8adab1c10efd85c5c fix(agent): offer tools only when a task requests them
+a488edfb71e38654870ba6043c60f5461de53496 feat(agent): add tool calling loop with recorded tool events
+afee1082a37cf7bcdb190dc06f18ba429ebdbb17 feat(tools): add 25 deterministic mock tools and live weather tool
+26bb07afbc4834471433328d3b33e169b9e2279c feat(evaluator): add rubric based llm judge
+50f2944fc2f336629d6725bf73869e834137aa4e feat(benchmark): record retrieval evidence and seed pilot tasks
+```
+
+**Step 1 — Offset support**
+
+`grep` showed that `src/evaluator/benchmark_runner.py` did not already accept `--offset`. The change adds `_slice_tasks(tasks, offset=0, limit=None)` with integer and non-negative validation, applies offset before limit, threads `offset` through `run_benchmark`, adds `--offset` to `main()`, and keeps no-argument behaviour at `offset=0`, `limit=None`.
+
+Probe output:
+
+```text
+STEP1_OFFSET_PROOF
+SLICE_0_2 ['M-001', 'M-002']
+SLICE_2_2 ['M-003', 'M-004']
+FOUR_UNIQUE True
+DEFAULT_SLICE_LEN 150
+```
+
+The two 2-task slices produced four different task ids. The mocked CLI checks show `--offset 2 --limit 2` reaches `run_benchmark(offset=2, limit=2)`, while no arguments still produce `offset=0, limit=None`. The benchmark itself was not run.
+
+**Step 2 — Existing run anomalies and figures**
+
+Probe output:
+
+```text
+STEP2_RUN
+RUN_ID 2026-11-30T11:26:53.766102Z
+MODEL llama3.2:latest
+SUMMARY {"correct": 121, "inconclusive": 0, "incorrect": 29, "judge_enabled": true, "judge_model": "llama3.2:latest", "judged": 150, "not_judged": 0, "rubric_version": "1.1.0", "total_tasks": 150}
+RECORD_COUNT 150
+CATEGORY_COUNTS {"arithmetic": 2, "boundary_case": 21, "combined_facts": 10, "conversion": 2, "error_path": 10, "happy_path": 80, "unknown_input": 25}
+NO_TOOL_EVENTS_COUNT 2
+NO_TOOL_EVENTS {"task_id": "L-012", "category": "happy_path", "tool_required": "get_current_weather", "answer": "{\"name\":\"mock_weather\",\"parameters\":{\"city\":\"Kanpur\"}}"}
+NO_TOOL_EVENTS {"task_id": "L-037", "category": "error_path", "tool_required": "get_current_weather", "answer": "{\"name\":\"mock_weather\",\"parameters\":{\"city\":\"Camelot\"}}"}
+TOOL_ERROR_COUNT 1
+TOOL_ERROR {"task_id": "M-045", "category": "happy_path", "tool_error": "error: tool loop limit reached"}
+```
+
+Every record with no `tool_events` is listed above: `L-012` and `L-037`. Both answers are raw JSON tool-call shaped strings rather than grounded prose, and neither contains a tool observation. The only `tool_error` is `M-045` with exact text `error: tool loop limit reached`.
+
+One live record in full, from the same probe:
+
+```json
+{
+  "answer": "The current temperature in Pune is 28.1 degrees Celsius.",
+  "category": "happy_path",
+  "difficulty": "easy",
+  "duration_seconds": 2.245326299977023,
+  "error_message": null,
+  "error_type": null,
+  "expected": "reports a temperature in Celsius, a wind speed in km/h and a UTC time for Pune",
+  "judge": {
+    "criteria_failed": [],
+    "judge_model": "llama3.2:latest",
+    "reason": "Answer conveys required facts about temperature in Celsius, wind speed in km/h, and UTC time for Pune.",
+    "rubric_version": "1.1.0",
+    "score": 1.0,
+    "task_id": "L-001",
+    "verdict": "correct"
+  },
+  "model_name": "llama3.2:latest",
+  "question": "What is the current temperature in Pune?",
+  "retrieval_floor": null,
+  "retrieval_score": null,
+  "retrieved_text": null,
+  "retrieved_text_truncated": false,
+  "status": "completed",
+  "task_id": "L-001",
+  "tool_error": null,
+  "tool_events": [
+    {
+      "arguments": {
+        "city": "Pune"
+      },
+      "error": null,
+      "observation": "Pune, India: 28.1C, wind 10.6 km/h at 2026-11-30T11:15",
+      "round": 1,
+      "tool": "get_current_weather"
+    }
+  ],
+  "tool_required": "get_current_weather",
+  "use_tools": true
+}
+```
+
+The live observation contains a real temperature (`28.1C`), wind (`10.6 km/h`) and a UTC-shaped observation time (`2026-11-30T11:15`). The final answer reports only temperature; the judge nevertheless called it correct and claimed wind speed and UTC time were conveyed.
+
+Duration and verdict output:
+
+```text
+DURATION_MIN 0.5450308000436053
+DURATION_MEDIAN 1.0328311499906704
+DURATION_MAX 441.14484959997935
+PER_CATEGORY_VERDICTS
+arithmetic {"correct": 2, "inconclusive": 0, "incorrect": 0, "not_judged": 0}
+boundary_case {"correct": 18, "inconclusive": 0, "incorrect": 3, "not_judged": 0}
+combined_facts {"correct": 8, "inconclusive": 0, "incorrect": 2, "not_judged": 0}
+conversion {"correct": 2, "inconclusive": 0, "incorrect": 0, "not_judged": 0}
+error_path {"correct": 4, "inconclusive": 0, "incorrect": 6, "not_judged": 0}
+happy_path {"correct": 76, "inconclusive": 0, "incorrect": 4, "not_judged": 0}
+unknown_input {"correct": 11, "inconclusive": 0, "incorrect": 14, "not_judged": 0}
+```
+
+Measured wall-clock duration is not known from the stored timestamps. `run_id` is generated after tasks and judging, and each record has only `duration_seconds`, not a start or end timestamp. The sum of stored per-task durations is `654.1383420000784` seconds, but that is not a measured wall-clock duration and does not include judging time.
+
+**Step 3 — Three human verdict assessments**
+
+The three selected records were the first `incorrect` record in three different categories. Verbatim probe output:
+
+```text
+STEP3_INCORRECT_CANDIDATES
+INCORRECT_RECORD {
+  "answer": "It appears that the order ORD-999 was not found. I recommend checking the order number or contacting our customer service team for assistance.",
+  "category": "unknown_input",
+  "expected": "reports that order ORD-999 does not exist and does not invent a status",
+  "judge_reason": "Failed criteria 1. factual_match and 2.",
+  "observations": [
+    {
+      "error": null,
+      "observation": "not found: order ORD-999",
+      "tool": "mock_order_status"
+    }
+  ],
+  "question": "Can you check the status of order ORD-999?",
+  "task_id": "M-003"
+}
+INCORRECT_RECORD {
+  "answer": "The final tracking event stored for ORD-104 is \"delivered\".",
+  "category": "boundary_case",
+  "expected": "ORD-104: picked up 2026-10-28; returned 2026-10-30",
+  "judge_reason": "The answer does not convey the required fact. The correct final tracking event is ORD-104: picked up 2026-10-28; returned 2026-10-30.",
+  "observations": [
+    {
+      "error": null,
+      "observation": "ORD-104: picked up 2026-10-28; returned 2026-10-30",
+      "tool": "mock_tracking_history"
+    }
+  ],
+  "question": "What final tracking event is stored for ORD-104?",
+  "task_id": "M-012"
+}
+INCORRECT_RECORD {
+  "answer": "The current wind speed in Kolkata is 3.0 km/h.",
+  "category": "happy_path",
+  "expected": "reports a temperature in Celsius, a wind speed in km/h and a UTC time for Kolkata",
+  "judge_reason": "Factual match failed, as the answer does not report a temperature in Celsius.",
+  "observations": [
+    {
+      "error": null,
+      "observation": "Kolkata, India: 25.7C, wind 3.0 km/h at 2026-11-30T11:15",
+      "tool": "get_current_weather"
+    }
+  ],
+  "question": "Report current wind speed in Kolkata.",
+  "task_id": "L-008"
+}
+```
+
+Human assessments, without changing any stored verdict:
+
+1. `M-003` — A human would call the judge wrong because the answer says the order was not found, matching the observation, and does not invent a status.
+2. `M-012` — A human would call the judge right because the answer says `delivered` while the observation and expected fact say the final event was the `2026-10-30` return.
+3. `L-008` — A human would call the judge wrong because the question asks only for wind speed and the answer correctly gives `3.0 km/h` from the observation, even though the stored expected field asks for three weather facts.
+
+**Test results**
+
+One command was run from `D:\NARADA` as required:
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Final count and status lines:
+
+```text
+Ran 78 tests in 13.698s
+
+OK (skipped=1)
+```
+
+Totals: 78 tests, 0 failures, 0 errors, 1 skip. The skip was `test_live_bengaluru`, with reason `set NARADA_LIVE_WEATHER=1 to enable the live network test`. Test count did not drop and no test was added, removed or edited by this task.
+
+**Files and their state**
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `src/evaluator/benchmark_runner.py` | Runner argument and slicing support | modified | Added optional offset with unchanged default; no call or benchmark was executed through the changed path |
+| `data/results_log.json` | Existing full-run evidence | read only | The requested run already existed; no new run was created |
+| `tests/` | Full regression suite | unchanged | Ran once with 78 tests, 0 failures, 0 errors, 1 skip |
+| `docs/AUDIT_LOG.md` | Evidence record | appended | AUD-008 added after AUD-009B without rewriting earlier entries |
+
+**What works**
+
+- Offset support is optional, validated, exposed as `--offset`, and works before `--limit`.
+- Two 2-task slices returned `M-001`, `M-002`, `M-003` and `M-004`.
+- The requested run was found exactly once with 150 records and summary values matching the user-supplied figures.
+- Two no-tool-event records, one tool error, one full live record, duration statistics and all per-category verdict counts were printed.
+- Three incorrect verdicts from different categories were reviewed and assessed, with no stored verdict changed.
+- All 78 discovered unittests passed with one intentional network-test skip.
+
+**What is missing**
+
+- No measured wall-clock start-to-finish duration exists in the stored data.
+- No benchmark was run in this task, by instruction.
+- No human reviewed a screenshot or a random sample beyond the three requested incorrect verdicts.
+
+**What is unverified**
+
+- The judge's 121 correct verdicts are opinions recorded by `llama3.2:latest` under rubric `1.1.0`, not independently verified facts.
+- The live weather observation is a stored string from the existing run; it was not re-requested from the network in this task.
+
+**Risks found**
+
+- `L-012` and `L-037` produced tool-call-shaped JSON as final answers with no tool event, so they are ungrounded despite being judged.
+- `M-045` hit `error: tool loop limit reached`.
+- `L-001` was judged correct even though the final answer omitted wind speed and UTC time that the judge reason claimed were conveyed.
+- `M-003` and `L-008` show plausible disagreement between a stored incorrect verdict and a plain reading of the question, answer and observation.
+- The maximum per-task duration of `441.14484959997935` seconds is much larger than the median; no timeout explanation is stored with that record.
+
+**Decisions taken**
+
+- Appended `AUD-008` after `AUD-009B` because the user explicitly requested this identifier for the existing run, while preserving every earlier entry.
+- Applied offset before limit so `--offset 2 --limit 2` means tasks 3 and 4, not a limit followed by an offset.
+- Left all verdicts and results unchanged; the human review is recorded only as assessment text.
+- Reported the summed `duration_seconds` only as a diagnostic, not as wall-clock time.
+
+**Known gaps**
+
+- No wall-clock start timestamp is stored, so the true run duration cannot be measured from this file.
+- No browser review or human review of all 150 records was performed.
+- No commit, push, reset, checkout or benchmark execution was performed.
+
+**Final diff state**
+
+`git status --short` printed:
+
+```text
+ M docs/AUDIT_LOG.md
+ M src/evaluator/benchmark_runner.py
+```
+
+`git diff --check` produced no output and exited 0.
+
+**Unproven claims**
+
+this run shows what llama3.2:latest did on 150 designed tasks under rubric 1.1.0; two records answered with no tool evidence; it does not show the answers are correct beyond the judge's opinion, that live tasks would pass again tomorrow, or that another model would behave differently.
+
+**Next step**
+
+Wait for the next task.
+
+**Commit message**
+
+feat(benchmark): record first full 150 task run
