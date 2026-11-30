@@ -83,22 +83,24 @@ The rule layer decided 24 tasks in the first run and 34 in the second; the judge
 
 ## Retrieval supplement
 
-**This ten-task set is supplementary. It is not part of the 150-task headline result, and no main-model run was rerun or re-judged to produce it.** The command was `.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --dataset data/benchmark_retrieval.csv`. Stored run id: `2026-11-30T15:25:51.436637Z`, model `llama3.2:latest`.
+**This twelve-task set is supplementary. It is not part of the 150-task headline result, and no main-model run was rerun or re-judged to produce it.** The command was `.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --dataset data/benchmark_retrieval.csv`. Stored run id: `2026-11-30T15:35:27.296453Z`, model `llama3.2:latest`. Tasks `R-001` to `R-010` are the original corpus questions; `R-011` and `R-012` are off-corpus floor probes added in `docs/AUDIT_LOG.md` AUD-012A. No corpus text, floor, rubric, rule marker or main dataset was changed.
 
-| Task | Verdict | Judged by | `retrieval_score` | Retrieved text present and not truncated |
-|---|---|---|---:|---|
-| `R-001` | correct | judge | 0.8738721620472242 | yes |
-| `R-002` | correct | judge | 0.7927150615727612 | yes |
-| `R-003` | correct | judge | 0.7745190316711974 | yes |
-| `R-004` | correct | judge | 0.8235567216224375 | yes |
-| `R-005` | correct | judge | 0.6882938397108027 | yes |
-| `R-006` | correct | judge | 0.7684344729713166 | yes |
-| `R-007` | correct | judge | 0.8649128305933249 | yes |
-| `R-008` | incorrect | judge | 0.8277578834725716 | yes |
-| `R-009` | correct | judge | 0.6958135140281879 | yes |
-| `R-010` | correct | judge | 0.7852484431324567 | yes |
+| Task | Status | Verdict | Stored `retrieval_score` | Retriever probe score | Retrieved text present |
+|---|---|---|---:|---:|---|
+| `R-001` | completed | correct | 0.8738721620472242 | 0.8738721620472242 | yes |
+| `R-002` | completed | correct | 0.7927150615727612 | 0.7927150615727612 | yes |
+| `R-003` | completed | correct | 0.7745190316711974 | 0.7745190316711974 | yes |
+| `R-004` | completed | correct | 0.8235567216224375 | 0.8235567216224375 | yes |
+| `R-005` | completed | correct | 0.6882938397108027 | 0.6882938397108027 | yes |
+| `R-006` | completed | correct | 0.7684344729713166 | 0.7684344729713166 | yes |
+| `R-007` | completed | correct | 0.8649128305933249 | 0.8649128305933249 | yes |
+| `R-008` | completed | incorrect | 0.8277578834725716 | 0.8277578834725716 | yes |
+| `R-009` | completed | incorrect | 0.6958135140281879 | 0.6958135140281879 | yes |
+| `R-010` | completed | correct | 0.7852484431324567 | 0.7852484431324567 | yes |
+| `R-011` | failed | not_judged | null | 0.2310995582717462 | no |
+| `R-012` | failed | not_judged | null | 0.1393908347034966 | no |
 
-Rows: 10. Completed: 10. Tool events: 0. Verdicts: 9 correct, 1 incorrect, 0 inconclusive, 0 not judged. All 10 verdicts were judge-decided; the rule layer decided 0. The floor is `0.30`: 10 scores are at or above it and 0 are below it; the minimum is `0.6882938397108027` and the maximum is `0.8738721620472242`. All 10 records have `retrieved_text` present and `retrieved_text_truncated = false`; 0 are truncated. `R-008` is the incorrect verdict: the judge rejected an answer that said the answer could not be found, while the expected field states that corpus code `NP-999` is absent. The rubric and rule markers were not changed.
+Rows: 12. Completed: 10. Failed: 2. Tool events: 0. Verdicts: 8 correct, 2 incorrect, 0 inconclusive, 2 not judged. All 10 completed verdicts were judge-decided; the rule layer decided 0. The floor is `0.30`. In the stored run, 10 numeric scores are at or above it, 0 are below it, and 2 are null: the runner discards retrieval evidence when the agent raises the below-floor retrieval failure. The separate retriever probe returned 12 numeric scores: 10 at or above the floor and 2 below it. Both below-floor probes (`R-011`, `R-012`) returned empty `retrieved_text`, satisfying the pre-registered acceptance rule. The floor was left unchanged. `R-011` and `R-012` are `not_judged` because no text was retrieved and the agent failed before calling the answer model. The rubric and rule markers were not changed.
 
 ## Screenshots
 
@@ -150,7 +152,7 @@ Planned rows are listed only to state status. They are not part of the measured 
 | unittest suite | Built | `tests/`; full-suite command in Quick start |
 | Hosted API client | Planned | Not counted as built in this README |
 | GGUF import | Planned | Not counted as built in this README |
-| Ten retrieval tasks | Built | `data/benchmark_retrieval.csv`; run `2026-11-30T15:25:51.436637Z`; `docs/AUDIT_LOG.md` AUD-012 |
+| Twelve retrieval tasks | Built | `data/benchmark_retrieval.csv`; run `2026-11-30T15:35:27.296453Z`; `docs/AUDIT_LOG.md` AUD-012 and AUD-012A |
 
 ## Known limitations
 
@@ -176,7 +178,7 @@ NARADA/
 │   └── ui/             # Streamlit app, panels, charts and theme
 ├── data/
 │   ├── benchmark.csv   # 150-task dataset
-│   ├── benchmark_retrieval.csv # 10-task supplementary retrieval set
+│   ├── benchmark_retrieval.csv # 12-task supplementary retrieval set
 │   ├── results_log.json # Stored runs used for every result here
 │   ├── comparison.md   # Rule-written two-model sentences
 │   └── human_labels.csv # Decided and uncertain hand labels

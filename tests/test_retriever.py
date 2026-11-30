@@ -1,10 +1,15 @@
+import csv
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from src.agent import nodes
-from src.retrieval.retriever import retrieve_text, retrieve_text_with_score
+from src.retrieval.retriever import (
+    RELEVANCE_SCORE_THRESHOLD,
+    retrieve_text,
+    retrieve_text_with_score,
+)
 
 
 class TestRetriever(unittest.TestCase):
@@ -68,6 +73,19 @@ class TestRetriever(unittest.TestCase):
             self.assertIn("No text was retrieved", str(ctx.exception))
             self.assertEqual(mock_model.invoke.call_count, 0)
             self.assertEqual(mock_retrieve.call_count, 1)
+
+    def test_below_floor_off_corpus_tasks_have_no_retrieved_text(self):
+        retrieval_csv = Path(__file__).resolve().parents[1] / "data" / "benchmark_retrieval.csv"
+        with retrieval_csv.open("r", encoding="utf-8", newline="") as handle:
+            rows = {row["task_id"]: row for row in csv.DictReader(handle)}
+
+        for task_id in ("R-011", "R-012"):
+            question = rows[task_id]["question"]
+            text, score = retrieve_text_with_score(question)
+            with self.subTest(task_id=task_id):
+                self.assertIsNotNone(score)
+                self.assertLess(score, RELEVANCE_SCORE_THRESHOLD)
+                self.assertEqual(text, "")
 
 
 if __name__ == "__main__":

@@ -85,33 +85,29 @@ class TestDataset(unittest.TestCase):
                     self.assertIn(row["tool_required"], MOCK_TOOL_NAMES)
                     self.assertNotEqual(row["tool_required"], "get_current_weather")
 
-    def test_retrieval_dataset_has_ten_rows_and_required_ids(self):
+    def test_retrieval_dataset_has_at_least_ten_rows_and_sequential_ids(self):
         with RETRIEVAL_CSV_PATH.open("r", encoding="utf-8", newline="") as handle:
             reader = csv.DictReader(handle)
             header = reader.fieldnames
             rows = list(reader)
 
         self.assertEqual(header, EXPECTED_HEADER)
-        self.assertEqual(len(rows), 10)
+        self.assertGreaterEqual(len(rows), 10)
         self.assertEqual(
             [row["task_id"] for row in rows],
-            [f"R-{index:03d}" for index in range(1, 11)],
+            [f"R-{index:03d}" for index in range(1, len(rows) + 1)],
         )
-        self.assertEqual(
-            Counter(row["category"] for row in rows),
-            Counter(
-                {
-                    "happy_path": 4,
-                    "boundary_case": 3,
-                    "unknown_input": 2,
-                    "combined_facts": 1,
-                }
-            ),
-        )
-        self.assertEqual(
-            Counter(row["difficulty"] for row in rows),
-            Counter({"easy": 4, "medium": 4, "hard": 2}),
-        )
+        categories = Counter(row["category"] for row in rows)
+        for category, minimum in (
+            ("happy_path", 4),
+            ("boundary_case", 3),
+            ("unknown_input", 2),
+            ("combined_facts", 1),
+        ):
+            self.assertGreaterEqual(categories[category], minimum)
+        difficulties = Counter(row["difficulty"] for row in rows)
+        for difficulty, minimum in (("easy", 4), ("medium", 4), ("hard", 2)):
+            self.assertGreaterEqual(difficulties[difficulty], minimum)
         self.assertEqual(
             {row["use_retrieval"] for row in rows},
             {"yes"},
@@ -119,6 +115,10 @@ class TestDataset(unittest.TestCase):
         self.assertEqual(
             {row["tool_required"] for row in rows},
             {"none"},
+        )
+        self.assertTrue(
+            all(row["category"] == "unknown_input" for row in rows[10:]),
+            "rows after R-010 must be off-corpus unknown_input probes",
         )
 
 

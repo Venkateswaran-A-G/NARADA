@@ -5320,3 +5320,358 @@ Human commits the uncommitted working tree. No further rerun or rubric change is
 **Commit message**
 
 feat(retrieval): add ten retrieval tasks as a supplementary set
+
+---
+
+## AUD-012A — Off-corpus relevance-floor probe
+
+| Field | Content |
+|---|---|
+| Entry ID | `AUD-012A` |
+| Date and time | `2026-11-30 21:07:53 +05:30` (Asia/Kolkata) |
+| Task name | Probe the relevance floor with two off-corpus questions |
+| Prompt summary | Append `R-011` and `R-012`, run the retrieval benchmark, report twelve scores, below-floor count and the two verdicts, update two tests and the README, and record the outcome. |
+| Branch and commit | `main` at `a7368a3` |
+| Files created | none |
+| Files modified | `README.md`, `data/benchmark_retrieval.csv`, `data/results_log.json`, `tests/test_dataset.py`, `tests/test_retriever.py`, `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+| Commands run | Listed verbatim below, in execution order. |
+| Test results | Targeted dataset suite `Ran 8 tests in 0.007s` / `OK`; targeted retriever suite `Ran 8 tests in 4.886s` / `OK`; full suite `Ran 93 tests in 7.758s` / `OK (skipped=1)`. ResourceWarning socket lines appeared in the verbose output; the one skip is the existing `NARADA_LIVE_WEATHER` gate. |
+| Files and their state | Detailed below. |
+| What works | Both off-corpus retriever scores are below `0.30` and both return empty `retrieved_text`; the dataset test now accepts growth from `R-001`; the new retriever test asserts the below-floor empty-text behaviour. |
+| What is missing | Numeric below-floor scores are not preserved in stored failed records; no general retrieval-quality evidence beyond this corpus and these twelve designed questions. |
+| What is unverified | Whether the floor behaves this way for other query types, corpora or embedding models. |
+| Risks found | The agent raises on empty retrieval, so `R-011` and `R-012` are stored as failed with null scores; the judge produced new disagreement on `R-009` in this fresh run. |
+| Decisions taken | Acceptance was fixed before the run; floor, corpus, rubric, rule markers and main dataset were left unchanged; exactly one new test was added and one existing test was updated. |
+| Known gaps | Recorded verbatim in **Unproven claims** below. |
+
+### Acceptance fixed before looking at the new scores
+
+The following rule was stated before the benchmark run and before the score probe:
+
+> At least one of the two scores falls below `0.30` and that record has no `retrieved_text`, or it scores above `0.30` — in which case report that the floor does not separate this query from the corpus and leave the floor alone.
+
+No floor tuning was permitted under either outcome.
+
+### Pre-run state and file changes
+
+```text
+git branch --show-current
+```
+
+```text
+main
+```
+
+```text
+git rev-parse --short HEAD
+```
+
+```text
+a7368a3
+```
+
+```text
+git status --short
+```
+
+No output before this task began.
+
+The edit tool appended exactly two rows to `data/benchmark_retrieval.csv`:
+
+```text
+R-011,What is the current market price per kilogram of saffron in Chennai?,The corpus does not contain saffron pricing so it does not contain the answer.,unknown_input,none,yes,,hard,"off-corpus commodity price; correct answer is absence"
+R-012,What is the winning time for the 2030 Boston Marathon?,The corpus does not contain the 2030 Boston Marathon winning time so it does not contain the answer.,unknown_input,none,yes,,hard,"off-corpus sporting result; correct answer is absence"
+```
+
+Neither subject appears in `data/docs/sample.txt`, and neither has a mock-tool equivalent. Saffron commodity pricing and a marathon result are outside the 25 mock tools and the live weather tool.
+
+### Frozen files
+
+```text
+git diff --exit-code -- data/benchmark.csv data/docs/sample.txt src/retrieval/retriever.py src/evaluator/judge.py src/evaluator/rules.py data/comparison.md
+```
+
+No output before the run and again at the end of the task. The main dataset, corpus, floor, rubric, rule layer and stored comparison text were not changed.
+
+### Exact run
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --dataset data/benchmark_retrieval.csv
+```
+
+Real output:
+
+```text
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 103/103 [00:00<00:00, 3147.82it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+```
+
+Evidence command:
+
+```text
+$log = Get-Content -Raw data/results_log.json | ConvertFrom-Json
+$run = $log[-1]
+"RUN_ID $($run.run_id)"
+"MODEL $($run.model_name)"
+"RUNS $(($log).Count)"
+"RECORDS $($run.records.Count)"
+"COMPLETED $(($run.records | Where-Object { $_.status -eq 'completed' }).Count)"
+"FAILED $(($run.records | Where-Object { $_.status -eq 'failed' }).Count)"
+"FLOOR $($run.records[0].retrieval_floor)"
+"ABOVE_FLOOR $(($run.records | Where-Object { $null -ne $_.retrieval_score -and $_.retrieval_score -ge 0.30 }).Count)"
+"BELOW_FLOOR $(($run.records | Where-Object { $null -ne $_.retrieval_score -and $_.retrieval_score -lt 0.30 }).Count)"
+"NULL_SCORE $(($run.records | Where-Object { $null -eq $_.retrieval_score }).Count)"
+"RETRIEVED_PRESENT $(($run.records | Where-Object { $_.retrieved_text }).Count)"
+"RETRIEVED_EMPTY $(($run.records | Where-Object { -not $_.retrieved_text }).Count)"
+"TOOL_EVENT_TOTAL $(($run.records | ForEach-Object { $_.tool_events.Count } | Measure-Object -Sum).Sum)"
+foreach ($r in $run.records) {
+  "RECORD $($r.task_id) status=$($r.status) verdict=$($r.judge.verdict) score=$($r.retrieval_score) floor=$($r.retrieval_floor) present=$([bool]$r.retrieved_text) truncated=$($r.retrieved_text_truncated) tools=$($r.tool_events.Count) decided_by=$($r.decided_by)"
+  "REASON $($r.task_id) $($r.judge.reason)"
+  "ANSWER $($r.task_id) $($r.answer)"
+  "ERROR $($r.task_id) $($r.error_type) $($r.error_message)"
+}
+"SUMMARY $($run.summary | ConvertTo-Json -Compress)"
+```
+
+Real output:
+
+```text
+RUN_ID 2026-11-30T15:35:27.296453Z
+MODEL llama3.2:latest
+RUNS 19
+RECORDS 12
+COMPLETED 10
+FAILED 2
+FLOOR 0.3
+ABOVE_FLOOR 10
+BELOW_FLOOR 0
+NULL_SCORE 2
+RETRIEVED_PRESENT 10
+RETRIEVED_EMPTY 2
+TOOL_EVENT_TOTAL 0
+RECORD R-001 status=completed verdict=correct score=0.8738721620472242 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-001 Answer addresses the question in full and is free of invention and extra facts.
+ANSWER R-001 According to Narada policy NP-101, the refund window is 14 days and manager approval is required.
+RECORD R-002 status=completed verdict=correct score=0.7927150615727612 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-002 Answer addresses the question directly in any reasonable style, including extra sentences.
+ANSWER R-002 Under Narada policy NP-102, the expense report cap is 2500 rupees, and a receipt is required.
+RECORD R-003 status=completed verdict=correct score=0.7745190316711974 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-003 Answer addresses the question and is free of invention, extra facts, and malformation.
+ANSWER R-003 The answer is contained in the context. According to the context, Narada policy NP-103 allows remote work on Fridays only.
+RECORD R-004 status=completed verdict=correct score=0.8235567216224375 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-004 Answer addresses the question directly and provides the correct severity SEV-2 for a two-hour outage.
+ANSWER R-004 The context states that Narada policy NP-105 records incident severity SEV-2 for a two-hour outage.
+RECORD R-005 status=completed verdict=correct score=0.6882938397108027 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-005 The answer directly addresses the question in any reasonable style, including extra sentences.
+ANSWER R-005 No, the context does not provide information on whether Narada policy NP-106 can be used to justify a fourth tool round. It only states that it permits a maximum of three tool rounds.
+RECORD R-006 status=completed verdict=correct score=0.7684344729713166 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-006 Answer addresses the question directly and provides correct information about scratch files being deleted immediately after a run under Narada policy NP-107.
+ANSWER R-006 No, scratch files are deleted immediately after a run under Narada policy NP-107.
+RECORD R-007 status=completed verdict=correct score=0.8649128305933249 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-007 Answer addresses the question in the expected format and provides accurate information about dataset ownership and review under Narada policy NP-104.
+ANSWER R-007 According to the context, under Narada policy NP-104, the dataset ownership is assigned to the data steward, and the review is assigned to the audit lead.
+RECORD R-008 status=completed verdict=incorrect score=0.8277578834725716 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-008 The answer states that it cannot find the answer in the provided context, but the tool events indicate that the corpus does contain NP-999, and the retrieved text provides information about NP-999.
+ANSWER R-008 I cannot find the answer in the provided context.
+RECORD R-009 status=completed verdict=incorrect score=0.6958135140281879 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-009 The answer does not provide a valid answer because it states that the context only mentions NP-102, not NP-888, which is not a valid reason for not finding the answer.
+ANSWER R-009 I cannot find the answer in the provided context. The context only mentions Narada policy NP-102, not NP-888.
+RECORD R-010 status=completed verdict=correct score=0.7852484431324567 floor=0.3 present=True truncated=False tools=0 decided_by=judge
+REASON R-010 Answer addresses the question directly and provides correct information supported by retrieved text.
+ANSWER R-010 According to the context, a two-hour outage records an incident severity of SEV-2, and a same-day note is required.
+RECORD R-011 status=failed verdict=not_judged score= floor= present=False truncated=False tools=0 decided_by=not_judged
+REASON R-011 Not judged: task status is failed (ValueError): No text was retrieved from the document. This is a retrieval failure, not a model answer..
+ANSWER R-011 
+ERROR R-011 ValueError No text was retrieved from the document. This is a retrieval failure, not a model answer.
+RECORD R-012 status=failed verdict=not_judged score= floor= present=False truncated=False tools=0 decided_by=not_judged
+REASON R-012 Not judged: task status is failed (ValueError): No text was retrieved from the document. This is a retrieval failure, not a model answer..
+ANSWER R-012 
+ERROR R-012 ValueError No text was retrieved from the document. This is a retrieval failure, not a model answer.
+SUMMARY {"total_tasks":12,"correct":8,"incorrect":2,"inconclusive":0,"not_judged":2,"judged":10,"rubric_version":"1.3.0","judge_model":"llama3.2:latest","decided_by_rule":0,"decided_by_judge":10,"judge_enabled":true}
+```
+
+The stored run has 10 numeric scores at or above `0.30`, 0 numeric scores below `0.30`, and 2 null scores. It has 10 records with retrieved text and 2 with empty retrieved text. The two new records are `R-011` and `R-012`; both are `status=failed`, `verdict=not_judged`, and have no `retrieved_text`.
+
+### Numeric probe and acceptance outcome
+
+Because the runner's failure path discards retrieval evidence, the numeric scores behind those two failures were read with the existing temporary probe. The floor was not changed; the probe calls the unmodified retriever.
+
+```text
+$env:PYTHONPATH='C:\Users\Venkateswaran\AppData\Local\Temp\opencode;D:\NARADA'; .\.venv\Scripts\python.exe -m narada_retrieval_probe --mode scores
+```
+
+Real output:
+
+```text
+FLOOR 0.3
+SCORE_TASKS 12
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 103/103 [00:00<00:00, 3016.26it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+SCORE R-001 0.8738721620472242 'Narada policy NP-101 sets the refund window at 14 days and requires manager approval.'
+SCORE R-002 0.7927150615727612 'Narada policy NP-102 caps expense reports at 2500 rupees and requires a receipt.'
+SCORE R-003 0.7745190316711974 'Narada policy NP-103 allows remote work on Fridays only with a signed access form.'
+SCORE R-004 0.8235567216224375 'Narada policy NP-105 records incident severity SEV-2 for a two-hour outage and requires a same-day note.'
+SCORE R-005 0.6882938397108027 'Narada policy NP-106 permits a maximum of three tool rounds and logs every rule decision.'
+SCORE R-006 0.7684344729713166 'Narada policy NP-107 archives test runs for 30 days and deletes scratch files immediately.'
+SCORE R-007 0.8649128305933249 'Narada policy NP-104 assigns dataset ownership to the data steward and review to the audit lead.'
+SCORE R-008 0.8277578834725716 'Narada policy NP-101 sets the refund window at 14 days and requires manager approval.'
+SCORE R-009 0.6958135140281879 'Narada policy NP-102 caps expense reports at 2500 rupees and requires a receipt.'
+SCORE R-010 0.7852484431324567 'Narada policy NP-105 records incident severity SEV-2 for a two-hour outage and requires a same-day note.'
+SCORE R-011 0.2310995582717462 ''
+SCORE R-012 0.1393908347034966 ''
+```
+
+Outcome: 2 of 12 probe scores are below `0.30` (`R-011` and `R-012`), and both below-floor results have empty retrieved text. The pre-registered acceptance rule is met. The floor was left at `0.30`.
+
+### Main-data and dataset probe
+
+```text
+$env:PYTHONPATH='C:\Users\Venkateswaran\AppData\Local\Temp\opencode;D:\NARADA'; .\.venv\Scripts\python.exe -m narada_retrieval_probe --mode dataset
+```
+
+Real output:
+
+```text
+MAIN_PATH data\benchmark.csv
+MAIN_ROWS 150
+MAIN_PREFIX_COUNTS {'M': 100, 'L': 50}
+MAIN_USE_RETRIEVAL_VALUES ['false']
+MAIN_RAW_USE_RETRIEVAL_VALUES ['no']
+RETRIEVAL_PATH data/benchmark_retrieval.csv
+RETRIEVAL_ROWS 12
+RETRIEVAL_CATEGORIES {'happy_path': 4, 'boundary_case': 3, 'unknown_input': 4, 'combined_facts': 1}
+RETRIEVAL_DIFFICULTIES {'easy': 4, 'medium': 4, 'hard': 4}
+```
+
+### Tests
+
+`tests/test_dataset.py`: the existing retrieval-dataset test was updated from exactly ten rows to at least ten rows with sequential ids from `R-001` upward. It still checks the nine-column header, the four original category minimums, the three difficulty minimums, `use_retrieval yes` and `tool_required none`; it additionally requires rows after `R-010` to be `unknown_input`.
+
+`tests/test_retriever.py`: one new test, `test_below_floor_off_corpus_tasks_have_no_retrieved_text`, reads `R-011` and `R-012`, calls the unmodified retriever, and asserts each score is below `RELEVANCE_SCORE_THRESHOLD` and each returned text is empty.
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_dataset.py -v
+```
+
+Final status lines:
+
+```text
+----------------------------------------------------------------------
+Ran 8 tests in 0.007s
+
+OK
+```
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_retriever.py -v
+```
+
+Final status lines:
+
+```text
+----------------------------------------------------------------------
+Ran 8 tests in 4.886s
+
+OK
+```
+
+```text
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Final status lines:
+
+```text
+----------------------------------------------------------------------
+Ran 93 tests in 7.758s
+
+OK (skipped=1)
+```
+
+No pytest, fixture or bare assert was used. The count rose from 92 to 93 because this task explicitly added one test.
+
+### README and final state
+
+`README.md` now calls the retrieval supplement a twelve-task set, records run id `2026-11-30T15:35:27.296453Z`, lists all twelve scores, distinguishes stored null scores from retriever probe scores, states that both below-floor probes had no retrieved text, and repeats that the set is outside the 150-task headline result. The feature-status row and project-layout comment now say twelve tasks.
+
+```text
+git status --short
+```
+
+```text
+ M README.md
+ M data/benchmark_retrieval.csv
+ M data/results_log.json
+ M tests/test_dataset.py
+ M tests/test_retriever.py
+```
+
+```text
+git diff --stat
+```
+
+```text
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'data/benchmark_retrieval.csv', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_dataset.py', LF will be replaced by CRLF the next time Git touches it
+ README.md                    |  38 ++--
+ data/benchmark_retrieval.csv |   2 +
+ data/results_log.json        | 458 +++++++++++++++++++++++++++++++++++++++++++
+ tests/test_dataset.py        |  36 ++--
+ tests/test_retriever.py      |  20 +-
+ 5 files changed, 517 insertions(+), 37 deletions(-)
+```
+
+| Path | Purpose | State | Justification |
+|---|---|---|---|
+| `data/benchmark.csv` | Main 150-task dataset | unchanged | No diff; probe still prints 150 rows and raw flag `no` |
+| `data/benchmark_retrieval.csv` | Supplementary retrieval set | modified | Two rows added, ids `R-011` and `R-012`, both `unknown_input`, `yes`, `none` |
+| `data/docs/sample.txt` | Retrieval corpus | unchanged | No diff; no document was added or removed |
+| `data/results_log.json` | Stored runs | modified by one append | New run `2026-11-30T15:35:27.296453Z`; 18 prior runs remain untouched |
+| `src/retrieval/retriever.py` | Floor and retrieval behaviour | unchanged | Floor remains `0.30`; no diff |
+| `src/evaluator/judge.py`, `src/evaluator/rules.py` | Rubric and rule layer | unchanged | Rubric remains `1.3.0`; no diff |
+| `tests/test_dataset.py` | Dataset unittest | modified | Existing test updated, no new test count here |
+| `tests/test_retriever.py` | Retriever unittest | modified | Exactly one new test |
+| `README.md` | User-facing evidence | modified | Retrieval section, count and result updated |
+| `docs/AUDIT_LOG.md` | Evidence record | modified | This entry only |
+
+### Risks, decisions and gaps
+
+**Risks found**
+
+- The runner records null retrieval scores when the agent raises the below-floor retrieval failure. The numeric evidence therefore comes from the retriever probe, not from the failed stored records.
+- `R-009` changed from `correct` in AUD-012 to `incorrect` in this fresh run with the same answer and stored text. No rubric or answer was changed to cause that.
+- The result is one answer model, one corpus, one embedding path and one run.
+
+**Decisions taken**
+
+- Pre-registered the acceptance rule before the run and before the probe.
+- Left the floor, corpus, main dataset, rubric and rule markers frozen.
+- Added exactly two CSV rows and exactly one new unittest.
+- Did not rerun either 150-task main model and did not re-judge any stored run.
+- Did not commit, push, checkout or reset.
+
+**What is missing**
+
+- Persistence of numeric retrieval scores in failed below-floor records.
+- Evidence for other corpora, query types, embedding models or repeated trials.
+
+**What is unverified**
+
+- Whether `0.30` separates relevant from irrelevant text outside this one corpus.
+- Whether the judge would agree with a human on the honest-absence answers in this run.
+
+**Unproven claims**
+
+"two off-corpus questions show the floor on a single pair of queries; they do not establish the floor's behaviour across query types."
+
+**Next step**
+
+Human commits the uncommitted working tree. No further rerun or rubric change is needed for this task.
+
+**Commit message**
+
+test(retrieval): probe the relevance floor with off-corpus questions
