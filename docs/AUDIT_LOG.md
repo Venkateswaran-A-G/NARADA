@@ -5990,3 +5990,82 @@ OK (skipped=1)
 ### Unproven claim
 
 "the import pipeline correctly reports a rejection and correctly depends on ollama list for success; a successful import of a real GGUF has not been demonstrated on this machine."
+
+---
+
+## AUD-014 — Create PROJECT_UNDERSTANDING.md
+
+| Field | Content |
+|---|---|
+| Entry ID | `AUD-014` |
+| Date and time | 2026-12-03 11:31:42 +05:30 (Asia/Kolkata) |
+| Task name | Repository analysis and `PROJECT_UNDERSTANDING.md` creation |
+| Prompt summary | Analyse the entire NARADA repository without modifying source code and create `PROJECT_UNDERSTANDING.md` as explicitly requested by the user. |
+| Branch and commit | `main` / `305f840` |
+| Files created | `PROJECT_UNDERSTANDING.md` |
+| Files modified | `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+| Frozen by request | All source code under `src/`, `scripts/`, `tools/`, `tests/`, `data/`, `README.md`, `USER_WORKFLOW.md`, and `AGENTS.md`. |
+| Commit | Not committed or pushed. Intended message: `docs: add PROJECT_UNDERSTANDING.md architecture analysis` |
+
+### Commands run and real output
+
+1. Git branch, commit, and timestamp:
+
+```text
+git branch --show-current; git rev-parse --short HEAD; Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"
+```
+
+```text
+main
+305f840
+2026-12-03 11:31:42 +05:30
+```
+
+2. Dataset CLI check (run during analysis):
+
+```text
+.\.venv\Scripts\python.exe -m src.evaluator.benchmark_runner --dataset-info
+```
+
+```text
+DATASET data\benchmark.csv ROWS 150
+```
+
+3. Offline unit test suites (13 modules, run in sandboxed offline environment):
+
+```text
+.\.venv\Scripts\python.exe -m unittest tests.test_agent_tools tests.test_benchmark_runner tests.test_comparison tests.test_dataset tests.test_hosted tests.test_human_agreement tests.test_importer tests.test_judge tests.test_mock_tools tests.test_real_apis tests.test_registry tests.test_rules tests.test_ui -v
+```
+
+```text
+----------------------------------------------------------------------
+Ran 94 tests in 0.847s
+
+OK (skipped=1)
+```
+
+4. Retriever suite in offline sandbox (`HF_HUB_OFFLINE=1`, run during analysis):
+
+```text
+$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest tests.test_retriever -v
+```
+
+```text
+----------------------------------------------------------------------
+Ran 10 tests in 0.121s
+
+FAILED (errors=7)
+```
+
+All 7 errors were `LocalEntryNotFoundError` / `OSError` attempting to load `sentence-transformers/all-MiniLM-L6-v2` without network or sandbox-accessible HF cache.
+
+### Decisions taken
+
+- Followed the user's explicit follow-up instruction `CREATE PROJECT_UNDERSTANDING.MD FILE` to write `PROJECT_UNDERSTANDING.md` after initially withholding it due to the `AGENTS.md` rule against summary/walkthrough docs.
+- Kept all existing source code, data files, tests, and `README.md` untouched.
+
+### Known gaps and unproven claims
+
+- `tests.test_retriever` (7 Hugging Face model-load tests), `tests.test_agent_retrieval` (2 tests), and `tests.test_model_selection` (3 tests) require live Ollama (`127.0.0.1:11434`) and Hugging Face cache/network access and could not pass inside the offline sandbox.
+- Live Open-Meteo test (`test_live_bengaluru`) was skipped because `NARADA_LIVE_WEATHER=1` was not set.
