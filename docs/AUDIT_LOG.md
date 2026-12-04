@@ -6069,3 +6069,133 @@ All 7 errors were `LocalEntryNotFoundError` / `OSError` attempting to load `sent
 
 - `tests.test_retriever` (7 Hugging Face model-load tests), `tests.test_agent_retrieval` (2 tests), and `tests.test_model_selection` (3 tests) require live Ollama (`127.0.0.1:11434`) and Hugging Face cache/network access and could not pass inside the offline sandbox.
 - Live Open-Meteo test (`test_live_bengaluru`) was skipped because `NARADA_LIVE_WEATHER=1` was not set.
+
+---
+
+## AUD-015 — Generate Chapter 1 report diagrams
+
+| Field | Content |
+|---|---|
+| Entry ID | `AUD-015` |
+| Date and time | 2026-12-04 02:23:33 +05:30 (Asia/Kolkata) |
+| Task name | Generate Figure 1.1 and Figure 1.2 for mini-project Chapter 1 |
+| Prompt summary | Write Chapter 1 (Introduction) directly in response and generate Figure 1.1 and Figure 1.2 under `docs/report-figures/` grounded in the NARADA codebase. |
+| Branch and commit | `main` / `305f840` |
+| Files created | `docs/report-figures/figure_1_1_system_overview.png`, `docs/report-figures/figure_1_2_methodology.png` |
+| Files modified | `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+| Frozen by request | All source code under `src/`, `scripts/`, `tools/`, `tests/`, `data/`, `README.md`, `USER_WORKFLOW.md`, and `AGENTS.md`. |
+| Commit | Not committed or pushed. Intended message: `docs: add Chapter 1 report diagrams under docs/report-figures` |
+
+### Commands run and real output
+
+1. Diagram generation (using scratch Pillow script `scratch/generate_figures.py`):
+
+```text
+.\.venv\Scripts\python.exe C:\Users\Sudharshan\.gemini\antigravity\brain\44ab2d17-0531-4244-afc2-36308865dd5c\scratch\generate_figures.py
+```
+
+```text
+GENERATED c:\Users\Sudharshan\OneDrive\Documents\GitHub\NARADA\docs\report-figures\figure_1_1_system_overview.png
+GENERATED c:\Users\Sudharshan\OneDrive\Documents\GitHub\NARADA\docs\report-figures\figure_1_2_methodology.png
+```
+
+2. Offline unit test suites (13 modules):
+
+```text
+.\.venv\Scripts\python.exe -m unittest tests.test_agent_tools tests.test_benchmark_runner tests.test_comparison tests.test_dataset tests.test_hosted tests.test_human_agreement tests.test_importer tests.test_judge tests.test_mock_tools tests.test_real_apis tests.test_registry tests.test_rules tests.test_ui -v
+```
+
+```text
+----------------------------------------------------------------------
+Ran 94 tests in 1.053s
+
+OK (skipped=1)
+```
+
+### Decisions taken
+
+- Rendered Figure 1.1 and Figure 1.2 programmatically via Pillow at 2x supersampling (`1680x980` and `1680x1020`, 300 DPI) and visually verified both PNGs so all symbol/file names are exact and legible.
+- Kept the temporary generation script in the conversation scratch directory rather than inside the repository, and delivered the Chapter 1 text directly in chat to respect `AGENTS.md`.
+
+### Known gaps and unproven claims
+
+- `tests.test_retriever`, `tests.test_agent_retrieval`, and `tests.test_model_selection` were not re-run in the offline sandbox; `test_live_bengaluru` was skipped without `NARADA_LIVE_WEATHER=1`.
+
+---
+
+## AUD-016 — Generate NARADA_Chapter_1_Introduction.docx
+
+| Field | Content |
+|---|---|
+| Entry ID | `AUD-016` |
+| Date and time | 2026-12-04 02:49:15 +05:30 (Asia/Kolkata) |
+| Task name | Create formatted Word report chapter `docs/report/NARADA_Chapter_1_Introduction.docx` |
+| Prompt summary | Package the full Chapter 1 (Introduction) with A4 layout, Times New Roman/Consolas typography, repeating table headers, embedded Figure 1.1 & 1.2 PNGs, and Chapter Summary into `docs/report/NARADA_Chapter_1_Introduction.docx`. |
+| Branch and commit | `main` / `305f840` |
+| Files created | `docs/report/NARADA_Chapter_1_Introduction.docx` (`1,065,356` bytes) |
+| Files modified | `docs/AUDIT_LOG.md` |
+| Files deleted | none |
+| Frozen by request | All source code under `src/`, `scripts/`, `tools/`, `tests/`, `data/`, `README.md`, `USER_WORKFLOW.md`, and `AGENTS.md`. |
+| Commit | Not committed or pushed. Intended message: `docs: add Chapter 1 Introduction DOCX report under docs/report` |
+
+### Commands run and real output
+
+1. DOCX generation (`scratch/build_chapter1_docx.py`):
+
+```text
+.\.venv\Scripts\python.exe C:\Users\Sudharshan\.gemini\antigravity\brain\44ab2d17-0531-4244-afc2-36308865dd5c\scratch\build_chapter1_docx.py
+```
+
+```text
+CREATED c:\Users\Sudharshan\OneDrive\Documents\GitHub\NARADA\docs\report\NARADA_Chapter_1_Introduction.docx SIZE 1065356
+```
+
+2. OOXML & content verification (`scratch/verify_docx.py`):
+
+```text
+.\.venv\Scripts\python.exe C:\Users\Sudharshan\.gemini\antigravity\brain\44ab2d17-0531-4244-afc2-36308865dd5c\scratch\verify_docx.py
+```
+
+```text
+ZIP_MEMBERS: ['[Content_Types].xml', '_rels/.rels', 'word/document.xml', 'word/styles.xml', 'word/footer1.xml', 'word/_rels/document.xml.rels', 'word/media/image1.png', 'word/media/image2.png']
+ALL_XML_VALID: True
+EMBEDDED_IMAGE_1: (1680, 980) PNG
+EMBEDDED_IMAGE_2: (1680, 1020) PNG
+PAGE_SIZE: {'{http://schemas.openxmlformats.org/wordprocessingml/2006/main}w': '11906', '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}h': '16838'}
+MARGINS: {'{http://schemas.openxmlformats.org/wordprocessingml/2006/main}top': '1440', '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}right': '1440', '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}bottom': '1440', '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}left': '1440', '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}header': '720', '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}footer': '720', '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}gutter': '0'}
+FOOTER_INSTR: PAGE
+MISSING_HEADINGS: []
+DRAWING_EXTENTS: [{'cx': '5623560', 'cy': '3280410'}, {'cx': '5623560', 'cy': '3414304'}] BLIPS: ['rIdImg1', 'rIdImg2']
+TOTAL_TABLES: 6
+TABLE_1: width=9026 cols=[9026] repeat_header=False rows=1
+TABLE_2: width=9026 cols=[9026] repeat_header=False rows=1
+TABLE_3: width=9026 cols=[9026] repeat_header=False rows=1
+TABLE_4: width=9026 cols=[2100, 2626, 4300] repeat_header=True rows=11
+TABLE_5: width=9026 cols=[2000, 3226, 3800] repeat_header=True rows=10
+TABLE_6: width=9026 cols=[1700, 2100, 2226, 3000] repeat_header=True rows=6
+FONTS_IN_DOC: ['Consolas', 'Times New Roman']
+TOTAL_BODY_PARAGRAPHS: 61
+```
+
+3. Offline unit test suites (13 modules):
+
+```text
+.\.venv\Scripts\python.exe -m unittest tests.test_agent_tools tests.test_benchmark_runner tests.test_comparison tests.test_dataset tests.test_hosted tests.test_human_agreement tests.test_importer tests.test_judge tests.test_mock_tools tests.test_real_apis tests.test_registry tests.test_rules tests.test_ui -v
+```
+
+```text
+----------------------------------------------------------------------
+Ran 94 tests in 0.609s
+
+OK (skipped=1)
+```
+
+### Decisions taken
+
+- Built the `.docx` package directly using standard-library `zipfile` and `xml.etree.ElementTree` (respecting `AGENTS.md`: no package installation into `.venv`) with temporary build/verify scripts kept in the conversation scratch directory.
+
+### Known gaps and unproven claims
+
+- Visual pagination inside desktop Microsoft Word was not rendered in the sandbox; structural OOXML, margins, page size, image embedding, table widths, and XML validity were verified programmatically.
+- `tests.test_retriever`, `tests.test_agent_retrieval`, and `tests.test_model_selection` were not re-run in the offline sandbox; `test_live_bengaluru` was skipped without `NARADA_LIVE_WEATHER=1`.
