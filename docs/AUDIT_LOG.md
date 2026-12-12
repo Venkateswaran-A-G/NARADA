@@ -5990,3 +5990,867 @@ OK (skipped=1)
 ### Unproven claim
 
 "the import pipeline correctly reports a rejection and correctly depends on ollama list for success; a successful import of a real GGUF has not been demonstrated on this machine."
+
+
+## AUD-014 — Chapter 2 fundamentals of Python Word document
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-014 |
+| Date | 2026-12-06 |
+| Files changed | docs/Narada Chapter 2.docx; docs/AUDIT_LOG.md |
+| Scope | Create only Chapter 2 as a standalone Word document, grounded in NARADA source. No image files generated. |
+| Runtime | Bundled Python runtime with bundled python-docx/lxml, authorized by the user for this document only. The repository .venv was not modified and no package was installed. |
+
+### Creation command and real output
+
+Command:
+
+```text
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" tools\narada_chapter2_builder.py
+```
+
+Output:
+
+```text
+CREATED D:\NARADA\docs\Narada Chapter 2.docx
+SECTIONS 10
+FIGURE_PLACEHOLDERS 2
+SUMMARY_TABLES 7
+```
+
+### Structural verification command and real output
+
+Command:
+
+```text
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" -c "from docx import Document;d=Document(r'docs\Narada Chapter 2.docx');ps=[p.text for p in d.paragraphs];txt=' '.join(ps)+' '+' '.join(c.text for t in d.tables for r in t.rows for c in r.cells);print('PARAGRAPHS',len(ps));print('TABLES',len(d.tables));print('WORDS',len(txt.split()));print('FIGURE_PLACEHOLDERS',txt.count('FIGURE PLACEHOLDER BOX'));print('SUMMARY_TABLES',sum(p=='Summary of built-in and project methods' for p in ps));print('CHAPTER_SECTIONS',sum(1 for i in range(1,11) if any(p.startswith('2.'+str(i)+' ') for p in ps)));print('MARGINS_INCHES',*[round(v.inches,2) for v in (d.sections[0].top_margin,d.sections[0].bottom_margin,d.sections[0].left_margin,d.sections[0].right_margin)]);print('BODY_FONT',d.styles['Normal'].font.name,d.styles['Normal'].font.size.pt);print('LINE_SPACING',d.styles['Normal'].paragraph_format.line_spacing)"
+```
+
+Output:
+
+```text
+PARAGRAPHS 124
+TABLES 18
+WORDS 2968
+FIGURE_PLACEHOLDERS 2
+SUMMARY_TABLES 7
+CHAPTER_SECTIONS 10
+MARGINS_INCHES 1.0 1.0 1.0 1.0
+BODY_FONT Times New Roman 12.0
+LINE_SPACING 1.5
+```
+
+### Render check
+
+Command:
+
+```text
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" "C:\Users\Venkateswaran\.codex\plugins\cache\openai-primary-runtime\documents\26.1123.11515\skills\documents\render_docx.py" "docs\Narada Chapter 2.docx" --output_dir "%TEMP%\narada_ch2_render"
+```
+
+Real output:
+
+```text
+FileNotFoundError: LibreOffice soffice.exe was not found on PATH
+```
+
+Visual page review and the 15–18-page target remain unverified because the renderer dependency was unavailable. No unittest suite was run; this was a document-generation task.
+
+
+Chapter 2 source-grounding update (same AUD-014):
+
+Command:
+
+```text
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" tools\narada_ch2_update.py
+```
+
+Real output:
+
+```text
+UPDATED GGUF HEADER DISCUSSION
+CODE_BOX 1
+```
+
+This adds the requested b"GGUF" validation code and documents the compact conceptual struct.unpack("<4sIQQ", header) layout alongside the actual staged struct.unpack_from implementation.
+
+
+## AUD-015 — Chapter 3 fundamentals of DBMS Word document
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-015 |
+| Date | 2026-12-06 |
+| Files changed | docs/Narada Chapter 3.docx; docs/AUDIT_LOG.md |
+| Scope | Create only Chapter 3 as a standalone report document. No image files generated. |
+| Runtime | Bundled Python runtime with bundled python-docx/lxml, authorized by the user for this document only. The repository .venv was not modified and no packages were installed. |
+
+### Repository data counts
+
+Read-only counts: data/benchmark.csv has 150 data rows; data/benchmark_retrieval.csv has 12 rows (R-001 through R-012); data/human_labels.csv has 12 rows; data/results_log.json contains 22 runs.
+
+### Creation command and real output
+
+Command:
+
+```text
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" tools\narada_chapter3_builder.py
+```
+
+Output:
+
+```text
+CREATED D:\NARADA\docs\Narada Chapter 3.docx
+SECTIONS 7
+FIGURE_PLACEHOLDERS 4
+SUMMARY_TABLES 7
+WORDS 4969
+```
+
+### Structural verification command and real output
+
+Command:
+
+```text
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" tools\narada_chapter3_verify.py
+```
+
+Output:
+
+```text
+FILE_EXISTS True
+WORD_COUNT 4969
+TABLES 17
+SECTION_HEADINGS 7
+SUMMARY_TABLES 7
+MARGINS_INCHES 1.0 1.0 1.0 1.0
+BODY_FONT Times New Roman 12.0
+LINE_SPACING 1.5
+HEADER True
+FOOTER True
+CHECK QdrantClient memory True
+CHECK Qdrant collection True
+CHECK cosine distance True
+CHECK embedding model True
+CHECK point payload True
+CHECK relevance threshold True
+CHECK CSV and JSON records True
+CHECK cache and file rewrite True
+CHECK verdict and integrity True
+CHECK figure placeholders True
+```
+
+### Render check
+
+Command:
+
+```text
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" "C:\Users\Venkateswaran\.codex\plugins\cache\openai-primary-runtime\documents\26.1123.11515\skills\documents\render_docx.py" "docs\Narada Chapter 3.docx" --output_dir "%TEMP%\narada_ch3_render"
+```
+
+Render failed with real error: FileNotFoundError: LibreOffice soffice.exe was not found on PATH. Therefore visual page inspection and the 16–18-page target remain unverified. No unittest suite was run for this document task.
+
+
+## AUD-016 — Chapter 5 design Word document
+
+| Field | Content |
+|---|---|
+| Entry ID | AUD-016 |
+| Date | 2026-12-06 |
+| Files changed | docs/Narada Chapter 5.docx; docs/AUDIT_LOG.md |
+| Scope | Create only Chapter 5 as a standalone design chapter. No images generated. |
+| Runtime | Bundled Python runtime with bundled python-docx/lxml, authorized by the user for this document only. No .venv modification or package installation. |
+
+### Repository data counts
+
+Read-only inspection found 150 rows in data/benchmark.csv; 12 rows in data/benchmark_retrieval.csv; 12 rows in data/human_labels.csv (9 decided and 3 uncertain); and 22 runs in data/results_log.json. The README records 8 of 9 decided human labels agreeing with the referenced run. The agreement helper is in tests/test_human_agreement.py, not a production evaluator module.
+
+### Creation command and output
+
+Command:
+
+```text
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" tools\narada_chapter5_builder.py
+```
+
+Output:
+
+```text
+CREATED D:\NARADA\docs\Narada Chapter 5.docx
+SECTIONS 3
+SUBSECTIONS 14
+FIGURE_PLACEHOLDERS 3
+TABLES 21
+WORDS 6062
+```
+
+### Structural verification command and output
+
+Command:
+
+```text
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" tools\narada_chapter5_verify.py
+```
+
+Output:
+
+```text
+FILE_EXISTS True
+WORDS 6062
+TABLES 21
+SUBSECTIONS 14
+FIGURE_PLACEHOLDERS 3
+MARGINS_INCHES 1.0 1.0 1.0 1.0
+BODY_FONT Times New Roman 12.0
+LINE_SPACING 1.5
+HEADER True
+FOOTER_PAGE_FIELD True
+CHECK RUBRIC_VERSION True
+CHECK RULES True
+CHECK REJUDGE True
+CHECK QDRANT True
+CHECK DATASETS True
+CHECK UI_TABS True
+CHECK FIGURES True
+CHECK NO_PAGE_BREAKS True
+DATA_ROWS data/benchmark.csv 150
+DATA_ROWS data/benchmark_retrieval.csv 12
+DATA_ROWS data/human_labels.csv 12
+RUN_COUNT 22
+```
+
+### Render check
+
+Command:
+
+```text
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" "C:\Users\Venkateswaran\.codex\plugins\cache\openai-primary-runtime\documents\26.1123.11515\skills\documents\render_docx.py" "docs\Narada Chapter 5.docx" --output_dir "%TEMP%\narada_ch5_render"
+```
+
+Real error: FileNotFoundError: LibreOffice soffice.exe was not found on PATH. Visual layout and the 15–17-page target remain unverified. The document uses continuous flow and has no forced page breaks. No unittest suite was run for this document task.
+
+## Chapter 6 Word document generation
+
+Created docs/Narada Chapter 6.docx from inspected NARADA implementation sources. No image files were generated; four requested figure positions are styled placeholders.
+
+### Creation and expansion commands / output
+
+Commands (bundled Python runtime):
+
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" tools\narada_chapter6_builder.py
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" tools\narada_chapter6_expand.py
+
+Recorded output:
+
+CREATED D:\NARADA\docs\Narada Chapter 6.docx
+SECTIONS 6
+SUBSECTIONS 22
+FIGURE_PLACEHOLDERS 4
+TABLES 30
+WORDS 5872
+EXPANDED_SECTIONS 6
+ADDED_PARAGRAPHS 24
+WORDS 7556
+
+### Structural verification command and output
+
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" tools\narada_chapter6_verify.py
+
+FILE_EXISTS True
+WORDS 7556
+TABLES 30
+MAJOR_SECTIONS 6
+NUMBERED_SUBSECTIONS 22
+FIGURE_PLACEHOLDERS 4
+MARGINS_INCHES 1.0 1.0 1.0 1.0
+BODY_FONT Times New Roman 12.0
+LINE_SPACING 1.5
+HEADER True
+FOOTER_PAGE_FIELD True
+CHECK Qdrant and cache True
+CHECK LangGraph and tools True
+CHECK Backends and import True
+CHECK Runner and judge True
+CHECK Comparison and UI True
+CHECK Caveats True
+CHECK Figure placeholders True
+CHECK No forced breaks True
+
+### Render check
+
+"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe" "C:\Users\Venkateswaran\.codex\plugins\cache\openai-primary-runtime\documents\26.1123.11515\skills\documents\render_docx.py" "docs\Narada Chapter 6.docx" --output_dir "%TEMP%\narada_ch6_render"
+
+Real output: FileNotFoundError: LibreOffice soffice.exe was not found on PATH. Visual layout and the requested 21–24 page target therefore remain unverified. The document has continuous section flow and no forced page breaks. No unittest suite was run for this document-generation task.
+
+## Chapter 7 Word document generation
+
+Created docs/Narada Chapter 7.docx from NARADA README, result logs, datasets, evaluator/retrieval code, tests and audit evidence. No image files were created; six Figure 7.1–7.6 screenshot placeholder boxes were inserted.
+
+### Creation command and output
+
+Command:
+& 'C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe' tools\narada_ch7_builder.py
+
+Output:
+CREATED D:\NARADA\docs\Narada Chapter 7.docx
+SECTIONS 6
+FIGURE_PLACEHOLDERS 6
+TABLES 19
+WORDS 4761
+
+### Structural verification command and output
+
+Command:
+& 'C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe' tools\narada_ch7_verify.py
+
+Output:
+FILE_EXISTS True
+WORDS 4761
+TABLES 19
+MAJOR_SECTIONS 6
+FIGURE_PLACEHOLDERS 6
+MARGINS_INCHES 1.0 1.0 1.0 1.0
+BODY_FONT Times New Roman 12.0
+LINE_SPACING 1.5
+HEADER True
+FOOTER_PAGE_FIELD True
+FIGURE 1 True
+FIGURE 2 True
+FIGURE 3 True
+FIGURE 4 True
+FIGURE 5 True
+FIGURE 6 True
+CHECK 128/150 (85.3%) True
+CHECK 82/150 (54.7%) True
+CHECK 128/148 (86.5%) True
+CHECK 80/114 (70.2%) True
+CHECK 0/2 (0.0%) True
+CHECK 2/36 (5.6%) True
+CHECK 0.231099558 True
+CHECK 0.139390835 True
+CHECK 23 of 150 True
+CHECK 8/9 True
+CHECK error reading GGUF item 0: EOF True
+CHECK shared_judged_ids True
+CHECK M-055 True
+CHECK M-083 True
+FORCED_PAGE_BREAKS 0
+
+### Render check
+
+Command:
+& 'C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe' 'C:\Users\Venkateswaran\.codex\plugins\cache\openai-primary-runtime\documents\26.1123.11515\skills\documents\render_docx.py' 'docs\Narada Chapter 7.docx' --output_dir '%TEMP%\narada_ch7_render'
+
+Actual result: FileNotFoundError: LibreOffice soffice.exe was not found on PATH. Visual inspection and the requested 11–13 page target remain unverified. The document has continuous flow with zero forced page breaks. No unittest suite was run for this document-generation task.
+
+## Chapter 8 conclusion and references document
+
+Created docs/Narada Chapter 8.docx using the bundled Python runtime and python-docx. The document contains sections 8.1 and 8.2, a 15-item References list, and one Figure 8.1 placeholder. No image file was created.
+
+### Creation command and output
+
+Command:
+& 'C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe' tools\narada_ch8_builder.py
+
+Output:
+CREATED D:\NARADA\docs\Narada Chapter 8.docx
+CHAPTER_SECTIONS 3
+FIGURE_PLACEHOLDERS 1
+TABLES 4
+REFERENCES 15
+WORDS 2708
+
+### Structural verification command and output
+
+Command:
+& 'C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe' tools\narada_ch8_verify.py
+
+Output:
+FILE_EXISTS True
+WORDS 2708
+TABLES 4
+HEADING1 8.1 Key Technical Achievements & Self-Auditing Insights; 8.2 Limitations & Future Enhancements; REFERENCES
+FIGURE_PLACEHOLDER True
+REFERENCES 15
+MARGINS_INCHES 1.0 1.0 1.0 1.0
+BODY_FONT Times New Roman 12.0
+LINE_SPACING 1.5
+HEADER True
+PAGE_FIELD True
+FORCED_BREAKS 0
+CHECK QdrantClient(":memory:") True
+CHECK all-MiniLM-L6-v2 True
+CHECK 0.30 True
+CHECK 85.3% True
+CHECK 54.7% True
+CHECK 23/150 True
+CHECK 6/150 True
+CHECK R-009 True
+CHECK 8/9 True
+CHECK M-055 True
+CHECK M-083 True
+CHECK HostedAdapter True
+CHECK retrieval_below_floor True
+CHECK REFERENCES True
+CHECK httpx True
+CHECK Plotly True
+
+### Render check
+
+Command:
+& 'C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe' 'C:\Users\Venkateswaran\.codex\plugins\cache\openai-primary-runtime\documents\26.1123.11515\skills\documents\render_docx.py' 'docs\Narada Chapter 8.docx' --output_dir '%TEMP%\narada_ch8_render'
+
+Actual result: FileNotFoundError: LibreOffice soffice.exe was not found on PATH. Visual inspection and the requested 7–9 page target remain unverified. The file uses continuous flow and has zero forced page breaks. No unittest suite was run for this document-generation task.
+
+
+## Chapter 8 Figure 8.1 future engineering roadmap diagram
+
+- Date: 2026-12-11
+- Output path: `docs/report-figures/fig_8_1_future_roadmap.png`
+- Source alignment: `docs/Narada Chapter 8.docx` (Section 8.2 Limitations & Future Enhancements, Priority 1-4 roadmap table and Figure 8.1 placeholder)
+
+### Generation command and output
+
+Command:
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\scratch\render_roadmap.ps1"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_8_1_future_roadmap.png (3200 x 1600)
+```
+
+### Verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $item = Get-Item "D:\NARADA\docs\report-figures\fig_8_1_future_roadmap.png"; $img = [System.Drawing.Image]::FromFile($item.FullName); Write-Output "Path: $($item.FullName)"; Write-Output "SizeBytes: $($item.Length)"; Write-Output "Dimensions: $($img.Width)x$($img.Height)"; Write-Output "DPI: $($img.HorizontalResolution)x$($img.VerticalResolution)"; $img.Dispose()
+```
+
+Output:
+```text
+Path: D:\NARADA\docs\report-figures\fig_8_1_future_roadmap.png
+SizeBytes: 331694
+Dimensions: 3200x1600
+DPI: 299.9994x299.9994
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_8_1_future_roadmap.png` confirmed dark navy/slate column headers, phase transition arrows (`P1`-`P4`), concise milestone and acceptance-gate cards, and zero overlapping or clipped text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 1 Figure 1.1 NARADA overview diagram (Nano Banana)
+
+- Date: 2026-12-11
+- Output path: `docs/report-figures/fig_1_1_narada_overview.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `fig_1_1_narada_overview_1797009632399.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\fig_1_1_narada_overview_1797009632399.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_1_1_narada_overview.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_1_1_narada_overview.png (1344 x 756, 1111948 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_1_1_narada_overview.png` confirmed exact title, vibrant color-coded cards (electric blue, emerald green, violet/warm amber, coral) on a light background, crisp vector icons, directional arrows including the `CLI / UI Trigger` feedback arrow, accurate filenames and symbols, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 1 Figure 1.2 NARADA evaluation loop illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_1_2_evaluation_loop.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `narada_figure_1_2_benchmarking_loop_1797050676490.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\narada_figure_1_2_benchmarking_loop_1797050676490.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_1_2_evaluation_loop.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_1_2_evaluation_loop.png (1344 x 756, 1514180 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_1_2_evaluation_loop.png` confirmed the exact title, dark illustrated backdrop with glowing neon connectors, holographic telemetry screens, color-coded stages (emerald green, electric blue, amber gold/coral, purple), `--rejudge` feedback loop arrow, accurate technical labels, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 1 Figure 1.3 NARADA modular monolith, storage & report roadmap illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_1_3_monolith_storage_roadmap.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `figure_1_3_narada_roadmap_1797050924828.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\figure_1_3_narada_roadmap_1797050924828.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_1_3_monolith_storage_roadmap.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_1_3_monolith_storage_roadmap.png (1344 x 756, 1436102 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_1_3_monolith_storage_roadmap.png` confirmed the exact title, three illuminated zones (cyan/emerald, warm orange/gold, magenta/violet), glowing data conduits, dashed future hooks sub-box, accurate technical labels, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+# Chapter 1 introduction document
+
+- Date: 2026-12-12
+- Output path: `docs/Narada Chapter 1.docx`
+- Scope: Chapter 1 only; no images generated. The document contains the four requested numbered sections, three figure placeholder boxes, repository-grounded architecture/evaluation descriptions, bordered summary tables, shaded monospace code boxes, 1-inch margins, 12-point Times New Roman body text, 1.5 spacing, and running header/footer.
+
+### Creation command and output
+
+Command:
+```powershell
+& 'C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe' .chapter1_build.py
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\Narada Chapter 1.docx
+Paragraphs: 64; body words: 4229; tables: 10
+```
+
+### QA commands and output
+
+Bundled renderer command:
+```powershell
+& 'C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe' 'C:\Users\Venkateswaran\.codex\plugins\cache\openai-primary-runtime\documents\26.1123.11515\skills\documents\render_docx.py' 'docs\Narada Chapter 1.docx' --output_dir '.chapter1_render' --verbose
+```
+
+Output:
+```text
+FileNotFoundError: LibreOffice soffice.exe was not found on PATH
+```
+
+Word pagination/export attempt:
+```powershell
+$word = New-Object -ComObject Word.Application; $word.Visible = $false; $doc = $word.Documents.Open((Resolve-Path 'docs\Narada Chapter 1.docx').Path); $pages = $doc.ComputeStatistics(2); $doc.ExportAsFixedFormat((Join-Path (Get-Location) '.chapter1_review.pdf'), 17); $doc.Close(); $word.Quit(); [System.Runtime.InteropServices.Marshal]::ReleaseComObject($doc) | Out-Null; [System.Runtime.InteropServices.Marshal]::ReleaseComObject($word) | Out-Null; Write-Output "Word pages: $pages; PDF: .chapter1_review.pdf"
+```
+
+Output:
+```text
+Retrieving the COM class factory for component with CLSID {000209FF-0000-0000-C000-000000000046} failed: 80070005 (E_ACCESSDENIED)
+```
+
+Visual page inspection and exact rendered page count could not be completed because the renderer dependency was missing and Word COM access was denied. No tests were run. The temporary builder and render output directory were removed; `.venv` was not modified and no package was installed.
+
+Document structure verification command:
+```powershell
+& 'C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\python\python.exe' -c "from docx import Document; p='docs/Narada Chapter 1.docx'; d=Document(p); s=d.sections[0]; print('Margins(in):',*[round(v.inches,2) for v in (s.top_margin,s.bottom_margin,s.left_margin,s.right_margin)]); print('Body font/size/spacing:',d.styles['Normal'].font.name,d.styles['Normal'].font.size.pt,d.styles['Normal'].paragraph_format.line_spacing); print('Sections:',[p.text for p in d.paragraphs if p.style.name=='Heading 2']); print('Figure placeholders:',sum('FIGURE PLACEHOLDER' in c.text for t in d.tables for row in t.rows for c in row.cells)); print('DOCX tables:',len(d.tables))"
+```
+
+Output:
+```text
+Margins(in): 1.0 1.0 1.0 1.0
+Body font/size/spacing: Times New Roman 12.0 1.5
+Sections: ['1.1 Problem Statement and Motivation', '1.2 Project Overview: NARADA', '1.3 Objectives and Scope', '1.4 Report Organization', 'Chapter 1 summary']
+Figure placeholders: 3
+DOCX tables: 10
+```
+
+
+## Chapter 2 Figure 2.1 Python data structures & memory model illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_2_1_python_data_structures.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `narada_figure_2_1_python_memory_model_1797051109517.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\narada_figure_2_1_python_memory_model_1797051109517.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_2_1_python_data_structures.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_2_1_python_data_structures.png (1344 x 756, 1645516 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_2_1_python_data_structures.png` confirmed the exact title, central Python & NARADA Runtime Core hub, glowing circuit trails in cyan/electric blue, emerald green, golden-amber, and violet, accurate Python data-structure identifiers and lifecycle labels, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 2 Figure 2.2 @tool decorators, @functools.cache & ContextVar illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_2_2_decorators_cache_contextvar.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `narada_figure_2_2_workflow_1797051279190.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\narada_figure_2_2_workflow_1797051279190.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_2_2_decorators_cache_contextvar.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_2_2_decorators_cache_contextvar.png (1344 x 756, 1425306 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_2_2_decorators_cache_contextvar.png` confirmed the exact title, three side-by-side color-coded pipelines (`@tool Binding & Execution`, `@functools.cache Vector Indexing` with `CACHE HIT` / `CACHE MISS` branches, and `ContextVar Model Routing`), glowing directional trails, accurate module/symbol names, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 3 Figure 3.1 Qdrant vector store & multi-store data model illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_3_1_qdrant_multistore_model.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `narada_qdrant_vector_store_fig3_1_1797051551950.jpg` converted to PNG with pixel-exact `MiniLN` -> `MiniLM` glyph correction in PowerShell (`System.Drawing`) after Nano Banana hit quota on a second edit pass
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing
+$srcPath = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\narada_qdrant_vector_store_fig3_1_1797051551950.jpg"
+$dstPath = "D:\NARADA\docs\report-figures\fig_3_1_qdrant_multistore_model.png"
+... (clones 7px 'M' glyph from x=531..537 to x=557..563 and shifts '-L6-v2")' +2px right) ...
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_3_1_qdrant_multistore_model.png (1344 x 756, 1536019 bytes)
+```
+
+Visual inspection via `read_file` on both the zoomed crop and `D:\NARADA\docs\report-figures\fig_3_1_qdrant_multistore_model.png` confirmed `SentenceTransformer("all-MiniLM-L6-v2")`, exact title, all dataset/corpus cards, Qdrant In-Memory Vector Core (`narada_docs`, `Distance.COSINE`, `RELEVANCE_SCORE_THRESHOLD = 0.30`), `data/results_log.json` schema cards, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 3 Figure 3.2 Three-schema architecture mapped to NARADA data stores (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_3_2_three_schema_architecture.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `narada_three_schema_architecture_1797056446622.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\narada_three_schema_architecture_1797056446622.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_3_2_three_schema_architecture.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_3_2_three_schema_architecture.png (1344 x 756, 1533983 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_3_2_three_schema_architecture.png` confirmed the exact title, External/Conceptual/Internal glowing horizontal tiers, vertical bidirectional conduits, all specified entity badges and sub-cards, the right-side `Schema Translation Bridges` panel, accurate spelling, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 3 Figure 3.3 NARADA Entity-Relationship (ER) diagram (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_3_3_er_model.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `narada_er_diagram_1797056687414.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\narada_er_diagram_1797056687414.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_3_3_er_model.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_3_3_er_model.png (1344 x 756, 1395316 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_3_3_er_model.png` confirmed the exact title, all 7 color-coded entity cards (`BENCHMARK_RUN`, `BENCHMARK_TASK`, `HUMAN_LABEL`, `TASK_RECORD`, `TOOL_EVENT`, `JUDGE_VERDICT`, `VECTOR_POINT`), PK/FK badges, cardinality pills (`1:N`, `1:1`, `1:0..1`, `1:0..N`), bottom Key & Cardinality Legend, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 3 Figure 3.4 NARADA tabular schema & Qdrant point payload structure (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_3_4_relational_vector_schema.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `narada_fig_3_4_dual_schema_qdrant_fixed_1797056994853.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\narada_fig_3_4_dual_schema_qdrant_fixed_1797056994853.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_3_4_relational_vector_schema.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_3_4_relational_vector_schema.png (1344 x 756, 1431641 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_3_4_relational_vector_schema.png` confirmed the exact title, all four color-coded tabular schema cards (`benchmark_runs`, `task_records`, `tool_events`, `human_labels`) with PK/FK arrows, the `retrieval_score & context` bridge connector, the `Qdrant PointStruct & Payload` card (`id`, `vector` via `SentenceTransformer("all-MiniLM-L6-v2")`, `Distance.COSINE`, `payload={"text": line}`, `RELEVANCE_SCORE_THRESHOLD = 0.30`), and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 5 Figure 5.1 NARADA modular monolith & self-auditing architecture illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_5_1_modular_monolith_architecture.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `narada_architecture_fig_5_1_1797057148653.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\narada_architecture_fig_5_1_1797057148653.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_5_1_modular_monolith_architecture.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_5_1_modular_monolith_architecture.png (1344 x 756, 1632027 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_5_1_modular_monolith_architecture.png` confirmed the exact title, central `NARADA Agent & Self-Auditing Core` hub, all five glowing module cards (`Entry Points`, `Agent Core — src/agent/`, `Tools & Retrieval`, `Model Connectors — src/models/`, `Self-Auditing Evaluator — src/evaluator/`), the dashed `Unimplemented Placeholders` card, accurate module/symbol spelling, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 5 Figure 5.2 NARADA state, CSV datasets & results_log.json schema illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_5_2_data_and_record_schema.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `figure_5_2_narada_schema_1797057720381.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\figure_5_2_narada_schema_1797057720381.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_5_2_data_and_record_schema.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_5_2_data_and_record_schema.png (1344 x 756, 1543413 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_5_2_data_and_record_schema.png` confirmed the exact title, all three connected data tiers (`1. Input Datasets`, `2. Runtime LangGraph State(TypedDict)` with all 12 keys, `3. Nested data/results_log.json Run Log`), directional neon trails, accurate spelling, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 5 Figure 5.3 NARADA dark-mode 4-tab Streamlit dashboard layout illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_5_3_streamlit_ui_wireframe.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `figure_5_3_narada_dashboard_1797058187197.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\figure_5_3_narada_dashboard_1797058187197.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_5_3_streamlit_ui_wireframe.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_5_3_streamlit_ui_wireframe.png (1344 x 756, 1337509 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_5_3_streamlit_ui_wireframe.png` confirmed the exact title, dark-mode `#080d18`/`#111a2e` dashboard aesthetic, top control strip with run selector, live status pill, 6 KPI metric tiles, 4-tab navigation bar, and color-coded panels (`Ask the agent`, `Run details`, `Model lab`, `Comparison`) with accurate identifiers and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 6 Figure 6.1 LangGraph StateGraph & 3-round tool loop illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_6_1_langgraph_tool_loop.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `figure_6_1_langgraph_stategraph_loop_1797058517805.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\figure_6_1_langgraph_stategraph_loop_1797058517805.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_6_1_langgraph_tool_loop.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_6_1_langgraph_tool_loop.png (1344 x 756, 1369135 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_6_1_langgraph_tool_loop.png` confirmed the exact title, subtitle (`src/agent/graph.py & src/agent/nodes.py`), `START -> ask_llm` state entry, `Optional Context Injection`, `26` bound tools (`25` mock + `get_current_weather`), `tool_calls` & `MAX_TOOL_ROUNDS (3)` decision gate, golden-amber loop-back trail, emerald `END` path, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 6 Figure 6.2 Vector indexing & 0.30 relevance floor illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_6_2_retrieval_floor_pipeline.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `figure_6_2_vector_indexing_retriever_v2_1797058956154.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\figure_6_2_vector_indexing_retriever_v2_1797058956154.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_6_2_retrieval_floor_pipeline.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_6_2_retrieval_floor_pipeline.png (1344 x 756, 1444067 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_6_2_retrieval_floor_pipeline.png` confirmed the exact title, subtitle (`src/retrieval/vector_db.py & src/retrieval/retriever.py`), Stage 1 (`mtime_ns`, `@functools.cache`, `prepare_index(path, mtime_ns)`), Stage 2 (`SentenceTransformer("all-MiniLM-L6-v2")`, `QdrantClient(":memory:")`, `"narada_docs"`, `Distance.COSINE`), Stage 3 (`RELEVANCE_SCORE_THRESHOLD = 0.30` gate splitting into emerald `score >= 0.30` and coral `score < 0.30` paths), and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 6 Figure 6.3 Deterministic rules & Rubric 1.3.0 judge illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_6_3_two_stage_judge_pipeline.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `figure_6_3_narada_evaluation_pipeline_1797059239564.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\figure_6_3_narada_evaluation_pipeline_1797059239564.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_6_3_two_stage_judge_pipeline.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_6_3_two_stage_judge_pipeline.png (1344 x 756, 1479224 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_6_3_two_stage_judge_pipeline.png` confirmed the exact title, subtitle (`src/evaluator/rules.py & src/evaluator/judge.py`), Task Evidence Input panel, Stage 1 deterministic guardrails (`RULE_NO_ANSWER_PRODUCED`, `RULE_NOT_FOUND_REPORTED`) with `YES` short-circuit (`decided_by="rule"`), Stage 2 Rubric 1.3.0 LLM Judge (`format="json"`, `_parse_verdict()`, `decided_by="judge"`, `criteria_failed`), emerald `correct` / coral `incorrect` verdicts, `build_summary()`, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 6 Figure 6.4 4-stage GGUF importer & HostedClient illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_6_4_gguf_importer_hosted_client.png`
+- Generator: `image-generator` subagent (Nano Banana), artifact `figure_6_4_gguf_importer_hostedclient_1797059404833.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\figure_6_4_gguf_importer_hostedclient_1797059404833.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_6_4_gguf_importer_hosted_client.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_6_4_gguf_importer_hosted_client.png (1344 x 756, 1484684 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_6_4_gguf_importer_hosted_client.png` confirmed the exact title, side-by-side Local GGUF Importer (`src/models/importer.py & registry.py`) and OpenAI-Compatible Hosted Backend (`src/models/hosted.py`) pipelines, all requested icons and identifiers, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 8 Figure 8.1 NARADA future engineering roadmap illustration (Nano Banana)
+
+- Date: 2026-12-12
+- Output path: `docs/report-figures/fig_8_1_future_roadmap.png` (replaces earlier GDI+ render per user request for Nano Banana illustration)
+- Generator: `image-generator` subagent (Nano Banana), artifact `narada_future_engineering_roadmap_v3_1797059954241.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\narada_future_engineering_roadmap_v3_1797059954241.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_8_1_future_roadmap.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_8_1_future_roadmap.png (1344 x 756, 1762116 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_8_1_future_roadmap.png` confirmed the exact title, glowing ascending roadmap highway connecting the four color-coded milestone panels (`NARADA Current Baseline`, `Phase 1: Core Placeholders & Entry`, `Phase 2: Model & Runner Hardening`, `Phase 3: Scale, Caching & UI Unification`), accurate technical identifiers, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
