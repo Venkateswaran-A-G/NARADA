@@ -6856,3 +6856,171 @@ Saved: D:\NARADA\docs\report-figures\fig_8_1_future_roadmap.png (1344 x 756, 176
 ```
 
 Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_8_1_future_roadmap.png` confirmed the exact title, glowing ascending roadmap highway connecting the four color-coded milestone panels (`NARADA Current Baseline`, `Phase 1: Core Placeholders & Entry`, `Phase 2: Model & Runner Hardening`, `Phase 3: Scale, Caching & UI Unification`), accurate technical identifiers, and zero overlapping text. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-generation task.
+
+
+## Chapter 4 Figure 4.1 NARADA modular monolith & self-auditing architecture illustration (Nano Banana image edit)
+
+- Date: 2026-12-13
+- Output path: `docs/report-figures/fig_4_1_modular_monolith_architecture.png`
+- Generator: `image-generator` subagent (Nano Banana image-editing mode on `docs/report-figures/fig_5_1_modular_monolith_architecture.png`), artifact `fig_4_1_modular_monolith_architecture_1797144337289.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\fig_4_1_modular_monolith_architecture_1797144337289.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_4_1_modular_monolith_architecture.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_4_1_modular_monolith_architecture.png (1344 x 756, 1635963 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_4_1_modular_monolith_architecture.png` confirmed the updated title `FIGURE 4.1: NARADA MODULAR MONOLITH & SELF-AUDITING ARCHITECTURE` while keeping the entire artwork, layout, colors, icons, and all diagram text identical to `docs/report-figures/fig_5_1_modular_monolith_architecture.png`. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-editing task.
+
+
+## Chapter 4 Figure 4.2 NARADA state, CSV datasets & results_log.json schema illustration (Nano Banana image edit)
+
+- Date: 2026-12-13
+- Output path: `docs/report-figures/fig_4_2_data_and_record_schema.png`
+- Generator: `image-generator` subagent (Nano Banana image-editing mode on `docs/report-figures/fig_5_2_data_and_record_schema.png`), artifact `fig_4_2_data_and_record_schema_1797144733714.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\fig_4_2_data_and_record_schema_1797144733714.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_4_2_data_and_record_schema.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_4_2_data_and_record_schema.png (1344 x 756, 1540210 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_4_2_data_and_record_schema.png` confirmed the updated title `FIGURE 4.2: NARADA STATE, CSV DATASETS & RESULTS_LOG.JSON SCHEMA` while keeping the entire artwork, layout, colors, icons, and all diagram text identical to `docs/report-figures/fig_5_2_data_and_record_schema.png`. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-editing task.
+
+
+## Chapter 4 Figure 4.3 NARADA dark-mode 4-tab Streamlit dashboard layout illustration (Nano Banana image edit)
+
+- Date: 2026-12-13
+- Output path: `docs/report-figures/fig_4_3_streamlit_ui_wireframe.png`
+- Generator: `image-generator` subagent (Nano Banana image-editing mode on `docs/report-figures/fig_5_3_streamlit_ui_wireframe.png`), artifact `fig_4_3_streamlit_ui_wireframe_1797144942226.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\fig_4_3_streamlit_ui_wireframe_1797144942226.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_4_3_streamlit_ui_wireframe.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_4_3_streamlit_ui_wireframe.png (1344 x 756, 1345271 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_4_3_streamlit_ui_wireframe.png` confirmed the updated title `FIGURE 4.3: NARADA DARK-MODE 4-TAB STREAMLIT DASHBOARD LAYOUT` while keeping the entire artwork, layout, colors, icons, KPI tiles, and all diagram text identical to `docs/report-figures/fig_5_3_streamlit_ui_wireframe.png`. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-editing task.
+
+
+## Chapter 5 Figure 5.1 LangGraph StateGraph & 3-round tool loop illustration (Nano Banana image edit)
+
+- Date: 2026-12-13
+- Output path: `docs/report-figures/fig_5_1_langgraph_tool_loop.png`
+- Generator: `image-generator` subagent (Nano Banana image-editing mode on `docs/report-figures/fig_6_1_langgraph_tool_loop.png`), artifact `fig_5_1_langgraph_tool_loop_1797146109140.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\fig_5_1_langgraph_tool_loop_1797146109140.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_5_1_langgraph_tool_loop.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_5_1_langgraph_tool_loop.png (1344 x 756, 1371828 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_5_1_langgraph_tool_loop.png` confirmed the updated title `FIGURE 5.1: LANGGRAPH STATEGRAPH & 3-ROUND TOOL LOOP IN NARADA` while keeping the entire artwork, layout, colors, icons, and all diagram text identical to `docs/report-figures/fig_6_1_langgraph_tool_loop.png`. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-editing task.
+
+
+## Chapter 5 Figure 5.2 Vector indexing & 0.30 relevance floor illustration (Nano Banana image edit)
+
+- Date: 2026-12-13
+- Output path: `docs/report-figures/fig_5_2_retrieval_floor_pipeline.png`
+- Generator: `image-generator` subagent (Nano Banana image-editing mode on `docs/report-figures/fig_6_2_retrieval_floor_pipeline.png`), artifact `fig_5_2_retrieval_floor_pipeline_1797146314880.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\fig_5_2_retrieval_floor_pipeline_1797146314880.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_5_2_retrieval_floor_pipeline.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_5_2_retrieval_floor_pipeline.png (1344 x 756, 1482238 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_5_2_retrieval_floor_pipeline.png` confirmed the updated title `FIGURE 5.2: VECTOR INDEXING & 0.30 RELEVANCE FLOOR IN RETRIEVER.PY` while keeping the entire artwork, layout, colors, icons, and all diagram text identical to `docs/report-figures/fig_6_2_retrieval_floor_pipeline.png`. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-editing task.
+
+
+## Chapter 5 Figure 5.3 Deterministic rules & Rubric 1.3.0 judge illustration (Nano Banana image edit)
+
+- Date: 2026-12-13
+- Output path: `docs/report-figures/fig_5_3_two_stage_judge_pipeline.png`
+- Generator: `image-generator` subagent (Nano Banana image-editing mode on `docs/report-figures/fig_6_3_two_stage_judge_pipeline.png`), artifact `fig_5_3_two_stage_judge_pipeline_1797146539626.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\fig_5_3_two_stage_judge_pipeline_1797146539626.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_5_3_two_stage_judge_pipeline.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_5_3_two_stage_judge_pipeline.png (1344 x 756, 1489152 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_5_3_two_stage_judge_pipeline.png` confirmed the updated title `FIGURE 5.3: DETERMINISTIC RULES & RUBRIC 1.3.0 JUDGE IN NARADA` while keeping the entire artwork, layout, colors, icons, and all diagram text identical to `docs/report-figures/fig_6_3_two_stage_judge_pipeline.png`. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-editing task.
+
+
+## Chapter 5 Figure 5.4 4-stage GGUF importer & HostedClient illustration (Nano Banana image edit)
+
+- Date: 2026-12-13
+- Output path: `docs/report-figures/fig_5_4_gguf_importer_hosted_client.png`
+- Generator: `image-generator` subagent (Nano Banana image-editing mode on `docs/report-figures/fig_6_4_gguf_importer_hosted_client.png`), artifact `fig_5_4_gguf_importer_hosted_client_1797146793436.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\fig_5_4_gguf_importer_hosted_client_1797146793436.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_5_4_gguf_importer_hosted_client.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_5_4_gguf_importer_hosted_client.png (1344 x 756, 1494860 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_5_4_gguf_importer_hosted_client.png` confirmed the updated title `FIGURE 5.4: 4-STAGE GGUF IMPORTER & HOSTEDCLIENT IN NARADA` while keeping the entire artwork, layout, colors, icons, and all diagram text identical to `docs/report-figures/fig_6_4_gguf_importer_hosted_client.png`. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-editing task.
+
+
+## Chapter 7 Figure 7.1 NARADA future engineering roadmap illustration (Nano Banana image edit)
+
+- Date: 2026-12-13
+- Output path: `docs/report-figures/fig_7_1_future_roadmap.png`
+- Generator: `image-generator` subagent (Nano Banana image-editing mode on `docs/report-figures/fig_8_1_future_roadmap.png`), artifact `fig_7_1_future_roadmap_1797147028490.jpg` converted to PNG
+
+### Conversion and verification command and output
+
+Command:
+```powershell
+Add-Type -AssemblyName System.Drawing; $src = "C:\Users\Venkateswaran\.gemini\antigravity\brain\a7521c81-8d7a-45a5-9f4e-fbc1cf59379e\fig_7_1_future_roadmap_1797147028490.jpg"; $dst = "D:\NARADA\docs\report-figures\fig_7_1_future_roadmap.png"; $img = [System.Drawing.Image]::FromFile($src); $bmp = New-Object System.Drawing.Bitmap($img); $bmp.SetResolution(300, 300); $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png); $w = $bmp.Width; $h = $bmp.Height; $bmp.Dispose(); $img.Dispose(); $len = (Get-Item $dst).Length; Write-Output "Saved: $dst ($w x $h, $len bytes)"
+```
+
+Output:
+```text
+Saved: D:\NARADA\docs\report-figures\fig_7_1_future_roadmap.png (1344 x 756, 1791829 bytes)
+```
+
+Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_7_1_future_roadmap.png` confirmed the updated title `FIGURE 7.1: NARADA FUTURE ENGINEERING ROADMAP` while keeping the entire artwork, layout, colors, icons, ascending roadmap highway, and all diagram text identical to `docs/report-figures/fig_8_1_future_roadmap.png`. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-editing task.
