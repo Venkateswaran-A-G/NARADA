@@ -1,11 +1,15 @@
 import csv
+import importlib
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from src.agent import nodes
 from src.evaluator import benchmark_runner
+from src.retrieval import retriever
 from src.retrieval.retriever import (
     RELEVANCE_SCORE_THRESHOLD,
     retrieve_text,
@@ -14,6 +18,123 @@ from src.retrieval.retriever import (
 
 
 class TestRetriever(unittest.TestCase):
+
+    def test_one_embedding_constructor_for_two_mtimes(self):
+        class FakeVector:
+            def tolist(self):
+                return [0.1, 0.2]
+
+        class FakeEncoder:
+            def encode(self, values):
+                return [FakeVector() for _ in values] if isinstance(values, list) else FakeVector()
+
+            def get_embedding_dimension(self):
+                return 2
+
+        class FakeClient:
+            def create_collection(self, **kwargs):
+                return None
+
+            def upsert(self, **kwargs):
+                return None
+
+            def query_points(self, **kwargs):
+                return SimpleNamespace(points=[])
+
+            def close(self):
+                return None
+
+        previous_encoder = retriever.embedding_model
+        previous_constructor = retriever.SentenceTransformer
+        for cache_key in list(retriever._index_cache):
+            retriever._close_index(cache_key)
+
+        try:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                doc_path = Path(temp_dir) / "mtime.txt"
+                with patch(
+                    "sentence_transformers.SentenceTransformer",
+                    return_value=FakeEncoder(),
+                ) as model_constructor:
+                    importlib.reload(retriever)
+                    with patch.object(
+                        retriever,
+                        "QdrantClient",
+                        side_effect=lambda *args, **kwargs: FakeClient(),
+                    ):
+                        for content, mtime_ns in (
+                            ("first indexed text", 1_700_000_000_000_000_001),
+                            ("second indexed text", 1_700_000_000_000_000_002),
+                        ):
+                            doc_path.write_text(content, encoding="utf-8")
+                            os.utime(doc_path, ns=(mtime_ns, mtime_ns))
+                            retriever.retrieve_text_with_score(
+                                "query", document_path=doc_path, score_threshold=0.0
+                            )
+                    constructor_count = model_constructor.call_count
+                    print(f"MEASURED_EMBEDDING_CONSTRUCTORS {constructor_count}")
+                    self.assertEqual(constructor_count, 1)
+        finally:
+            for cache_key in list(retriever._index_cache):
+                retriever._close_index(cache_key)
+            retriever.embedding_model = previous_encoder
+            retriever.SentenceTransformer = previous_constructor
+
+    def test_three_mtimes_keep_index_cache_at_two_instances(self):
+        class FakeVector:
+            def tolist(self):
+                return [0.1, 0.2]
+
+        class FakeEncoder:
+            def encode(self, values):
+                return [FakeVector() for _ in values] if isinstance(values, list) else FakeVector()
+
+            def get_embedding_dimension(self):
+                return 2
+
+        class FakeClient:
+            def create_collection(self, **kwargs):
+                return None
+
+            def upsert(self, **kwargs):
+                return None
+
+            def query_points(self, **kwargs):
+                return SimpleNamespace(points=[])
+
+            def close(self):
+                return None
+
+        tracked_paths = []
+        peak_instances = 0
+        for cache_key in list(retriever._index_cache):
+            retriever._close_index(cache_key)
+
+        try:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                with patch.object(retriever, "embedding_model", FakeEncoder()), patch.object(
+                    retriever,
+                    "QdrantClient",
+                    side_effect=lambda *args, **kwargs: FakeClient(),
+                ):
+                    for index in range(3):
+                        doc_path = Path(temp_dir) / f"doc-{index}.txt"
+                        doc_path.write_text(f"indexed text {index}", encoding="utf-8")
+                        os.utime(doc_path, ns=(1_700_000_000_000_000_010 + index,) * 2)
+                        tracked_paths.append(doc_path.resolve())
+                        retriever.retrieve_text_with_score(
+                            "query", document_path=doc_path, score_threshold=0.0
+                        )
+                        peak_instances = max(
+                            peak_instances, retriever.index_instance_count()
+                        )
+                    print(f"MEASURED_MAX_INDEX_INSTANCES {peak_instances}")
+                    self.assertLessEqual(peak_instances, 2)
+                    self.assertEqual(peak_instances, 2)
+        finally:
+            for cache_key in list(retriever._index_cache):
+                if cache_key[0] in tracked_paths:
+                    retriever._close_index(cache_key)
 
     def test_search_sample_question(self):
         """Test searching for the known fact in the sample document."""

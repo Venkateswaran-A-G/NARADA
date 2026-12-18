@@ -7049,3 +7049,12 @@ Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_7_1_futu
   - The new test printed `FAILURE_RECORD` with `retrieval_below_floor: False` and `retrieval_top_score: None`; its key set matched the successful record.
 - Command path transcription clarification: the exact interpreter prefix used in both verification commands above is ` .\.venv\Scripts\python.exe` without a leading space; exact invocations were ` .\.venv\Scripts\python.exe -m unittest tests.test_benchmark_runner` and `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` (remove the display-separating leading space after the opening backtick).
 - Exact commands (the interpreter path in the earlier bullets is ` .\.venv\Scripts\python.exe`; omit the display-separating leading space): ` .\.venv\Scripts\python.exe -m unittest tests.test_benchmark_runner`; `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests`.
+
+## 2026-12-18 — Reuse retrieval encoder and bound document index cache
+
+- Verified `src/retrieval/retriever.py` exists at `D:\NARADA\src\retrieval\retriever.py`; `prepare_index` had `@cache` at line 12. The model/client construction statements were located by search at `src/retrieval/vector_db.py:4-5`; its path and mtime caller was `retriever.py:55-56`.
+- Replaced the unbounded decorator with an LRU cache capped at two `(path, mtime_ns)` entries. A same-path replacement or capacity eviction closes its Qdrant client before a new client is created. The SentenceTransformer is now constructed once at module scope. Added `index_instance_count()`.
+- Added two tests: constructor called once across two mtimes; three paths/mtimes keep the cache at two instances. Both measured values print during tests.
+- Verification commands and real output:
+  - `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest tests.test_retriever` → `Ran 12 tests in 0.293s`; `OK`; `MEASURED_EMBEDDING_CONSTRUCTORS 1`; `MEASURED_MAX_INDEX_INSTANCES 2`.
+  - `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 114 tests in 85.321s`; `FAILED (errors=4, skipped=1)`. Four errors were due to unavailable configured model/service connections.
