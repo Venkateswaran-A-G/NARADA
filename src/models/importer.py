@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from typing import Any
 
-from src.models.registry import register_imported
+from src.models.registry import OLLAMA_CLI, register_imported
 
 
 _MODEL_NAME = re.compile(r"^[a-z0-9._-]+$")
@@ -122,53 +122,27 @@ def _existing_name_check(name: str) -> dict[str, Any]:
             "available": False,
             "detail": "ollama executable not found; create stage will report the executable error",
         }
-    result = subprocess.run(
-        ["ollama", "list"],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-        shell=False,
-    )
-    if result.returncode != 0:
+    result = OLLAMA_CLI.list_models(parse_profile="importer")
+    if result["error"] is not None:
+        raise result["error"]
+    if result["returncode"] != 0:
         raise RuntimeError(
-            result.stderr.strip() or result.stdout.strip() or f"ollama list exited {result.returncode}"
+            result["stderr"].strip()
+            or result["stdout"].strip()
+            or f"ollama list exited {result['returncode']}"
         )
-    names = {row["name"] for row in _parse_ollama_list(result.stdout)}
+    names = {row["name"] for row in result["models"]}
     return {
         "available": True,
         "name_exists": _name_is_present(name, names),
-        "stdout": _tail(result.stdout),
-        "stderr": _tail(result.stderr),
-        "returncode": result.returncode,
+        "stdout": _tail(result["stdout"]),
+        "stderr": _tail(result["stderr"]),
+        "returncode": result["returncode"],
     }
 
 
 def _name_is_present(name: str, names: set[str]) -> bool:
     return name in names or (":" not in name and f"{name}:latest" in names)
-
-
-def _parse_ollama_list(output: str) -> list[dict[str, str]]:
-    models: list[dict[str, str]] = []
-    size_units = {"B", "KB", "MB", "GB", "TB", "PB"}
-    for line in output.splitlines():
-        parts = line.split(maxsplit=3)
-        if not parts or parts[0].upper() == "NAME":
-            continue
-        columns = line.split()
-        if len(columns) >= 5 and columns[3].upper() in size_units:
-            models.append(
-                {
-                    "name": columns[0],
-                    "size": f"{columns[2]} {columns[3]}",
-                    "modified": " ".join(columns[4:]),
-                }
-            )
-        elif len(parts) >= 4:
-            models.append({"name": parts[0], "size": parts[2], "modified": parts[3]})
-        elif len(parts) >= 1:
-            models.append({"name": parts[0], "size": "", "modified": ""})
-    return models
 
 
 def import_model(path: str | os.PathLike[str], name: str, overwrite: bool = False) -> list[dict[str, Any]]:
@@ -216,43 +190,53 @@ def import_model(path: str | os.PathLike[str], name: str, overwrite: bool = Fals
     prepare_detail = {"path": str(modelfile_path.resolve()), "contents": modelfile_contents}
     stages.append(_stage("prepare", "passed", prepare_detail))
 
-    command = ["ollama", "create", name, "-f", str(modelfile_path.resolve())]
     try:
-        created = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=600,
-            check=False,
-            shell=False,
-        )
-        create_stdout = _tail(created.stdout)
-        create_stderr = _tail(created.stderr)
+        created = OLLAMA_CLI.create_model(name, str(modelfile_path.resolve()))
+        create_stdout = _tail(created["stdout"])
+        create_stderr = _tail(created["stderr"])
         create_evidence = {
-            "command": command,
-            "returncode": created.returncode,
+            "command": created["command"],
+            "returncode": created["returncode"],
             "stdout": create_stdout,
             "stderr": create_stderr,
         }
-        if created.returncode != 0:
-            reason = f"ollama create exited with return code {created.returncode}"
+        if isinstance(created["error"], subprocess.TimeoutExpired):
+            exc = created["error"]
+            reason = (
+                "ollama create timed out after "
+                f"{OLLAMA_CLI.TIMEOUT_SECONDS['create']} seconds"
+            )
+            stages.append(_stage("create", "failed", f"{reason}: {exc}", **create_evidence))
+            stages.extend(_skipped_stages(reason, 3))
+            return stages
+        if created["error"] is not None:
+            exc = created["error"]
+            create_evidence["stderr"] = _tail(getattr(exc, "stderr", None)) or str(exc)
+            stages.append(_stage("create", "failed", str(exc), **create_evidence))
+            stages.extend(_skipped_stages(f"create failed: {exc}", 3))
+            return stages
+        if created["returncode"] != 0:
+            reason = f"ollama create exited with return code {created['returncode']}"
             stages.append(_stage("create", "failed", reason, **create_evidence))
             stages.extend(_skipped_stages(reason, 3))
             return stages
     except subprocess.TimeoutExpired as exc:
         create_evidence = {
-            "command": command,
+            "command": created["command"],
             "returncode": None,
             "stdout": _tail(exc.stdout),
             "stderr": _tail(exc.stderr),
         }
-        reason = "ollama create timed out after 600 seconds"
+        reason = (
+            "ollama create timed out after "
+            f"{OLLAMA_CLI.TIMEOUT_SECONDS['create']} seconds"
+        )
         stages.append(_stage("create", "failed", f"{reason}: {exc}", **create_evidence))
         stages.extend(_skipped_stages(reason, 3))
         return stages
     except OSError as exc:
         create_evidence = {
-            "command": command,
+            "command": created["command"],
             "returncode": None,
             "stdout": "",
             "stderr": str(exc),
@@ -264,25 +248,24 @@ def import_model(path: str | os.PathLike[str], name: str, overwrite: bool = Fals
     stages.append(_stage("create", "passed", "ollama create returned zero", **create_evidence))
 
     try:
-        verified = subprocess.run(
-            ["ollama", "list"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-            shell=False,
-        )
+        verified = OLLAMA_CLI.list_models(parse_profile="importer")
+        if verified["error"] is not None:
+            raise verified["error"]
         verify_evidence = {
-            "command": ["ollama", "list"],
-            "returncode": verified.returncode,
-            "stdout": _tail(verified.stdout),
-            "stderr": _tail(verified.stderr),
+            "command": verified["command"],
+            "returncode": verified["returncode"],
+            "stdout": _tail(verified["stdout"]),
+            "stderr": _tail(verified["stderr"]),
         }
-        if verified.returncode != 0:
-            reason = verified.stderr.strip() or verified.stdout.strip() or f"ollama list exited {verified.returncode}"
+        if verified["returncode"] != 0:
+            reason = (
+                verified["stderr"].strip()
+                or verified["stdout"].strip()
+                or f"ollama list exited {verified['returncode']}"
+            )
             stages.append(_stage("verify", "failed", reason, **verify_evidence))
             return stages
-        names = {model["name"] for model in _parse_ollama_list(verified.stdout)}
+        names = {model["name"] for model in verified["models"]}
         present = _name_is_present(name, names)
         if not present:
             stages.append(

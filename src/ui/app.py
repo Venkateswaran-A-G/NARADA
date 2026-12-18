@@ -42,36 +42,6 @@ def load_runs() -> list[dict[str, Any]]:
     return components.load_runs(path=RESULTS_PATH)
 
 
-def summarize_run(run: Mapping[str, Any] | Any) -> dict[str, Any]:
-    """Re-export the pure summary helper for compatibility."""
-    return components.summarize_run(run)
-
-
-def _list_registered_models() -> dict[str, Any]:
-    """Expose the registry backend so tests can patch it."""
-    from src.models import registry
-
-    return registry.list_models()
-
-
-def _test_hosted_connection(base_url: str, model: str, api_key: str | None) -> dict[str, Any]:
-    """Expose the hosted backend so tests can patch it."""
-    from src.models import hosted
-
-    return hosted.test_connection(base_url, model, api_key)
-
-
-def _import_model(
-    file_bytes: bytes,
-    filename: str,
-    model_name: str,
-) -> list[dict[str, str]]:
-    """Expose the importer backend so tests can patch it."""
-    from src.models import importer
-
-    return importer.import_model(file_bytes, filename, model_name)
-
-
 def _escape(value: Any) -> str:
     return html.escape("" if value is None else str(value), quote=True)
 

@@ -14,6 +14,8 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
+from src.models.registry import OLLAMA_CLI
+
 DEFAULT_MODEL = "llama3.2:latest"
 RESULTS_PATH = Path(__file__).resolve().parents[2] / "data" / "results_log.json"
 
@@ -67,27 +69,26 @@ def _json(value: Any) -> str:
 
 def _run_ollama_list() -> str:
     """Call the installed Ollama CLI once and return its stdout."""
-    completed = subprocess.run(
-        ["ollama", "list"],
-        capture_output=True,
-        text=True,
-        timeout=5,
-        check=True,
-    )
-    return completed.stdout or ""
+    result = OLLAMA_CLI.list_models(timeout_profile="ui_list")
+    if result["error"] is not None:
+        raise result["error"]
+    if result["returncode"] != 0:
+        raise subprocess.CalledProcessError(
+            result["returncode"],
+            result["command"],
+            output=result["stdout"],
+            stderr=result["stderr"],
+        )
+    return result["stdout"] or ""
 
 
 def list_installed_models(runner: Callable[[], str] = _run_ollama_list) -> list[str]:
     """Return installed Ollama model names, or the default when Ollama is unavailable."""
     try:
         output = runner()
-        lines = [line.strip() for line in output.splitlines() if line.strip()]
         names: list[str] = []
-        for line in lines[1:]:
-            parts = line.split()
-            if not parts:
-                continue
-            name = parts[0].strip()
+        for model in OLLAMA_CLI.parse_list_output(output, profile="ui_names"):
+            name = model["name"].strip()
             if name and name.lower() != "name" and name not in names:
                 names.append(name)
         return names or [DEFAULT_MODEL]
@@ -102,24 +103,13 @@ def installed_model_rows(runner: Callable[[], str] = _run_ollama_list) -> list[d
     except Exception:
         return []
 
-    lines = [line.strip() for line in output.splitlines() if line.strip()]
     rows: list[dict[str, str]] = []
-    for line in lines[1:]:
-        parts = line.split()
-        if len(parts) < 2 or parts[0].lower() == "name":
-            continue
-        tail = parts[2:]
-        if len(tail) >= 3:
-            size = " ".join(tail[:-3])
-            modified = " ".join(tail[-3:])
-        else:
-            size = " ".join(tail)
-            modified = "unavailable"
+    for model in OLLAMA_CLI.parse_list_output(output, profile="ui_rows"):
         rows.append(
             {
-                "name": parts[0],
-                "size": size or "unavailable",
-                "modified": modified or "unavailable",
+                "name": model["name"],
+                "size": model["size"] or "unavailable",
+                "modified": model["modified"] or "unavailable",
             }
         )
     return rows
@@ -786,17 +776,25 @@ def hosted_result_message(result: Mapping[str, Any] | Any) -> str:
 
 
 def import_stage_views(stages: list[Any] | tuple[Any, ...]) -> list[dict[str, str]]:
-    """Map importer stage dicts to theme state/detail fields verbatim."""
+    """Map current importer stage/detail keys to the legacy view fields."""
     views: list[dict[str, str]] = []
+    status_to_state = {
+        "passed": "ok",
+        "failed": "failed",
+        "skipped": "not_supported",
+    }
     for stage in stages:
         if not isinstance(stage, Mapping):
             continue
         status = _text(stage.get("status"))
         views.append(
             {
-                "name": _text(stage.get("name")) or "Stage",
-                "state": status if status in STAGE_VIEW_STATES else "failed",
-                "detail": _text(stage.get("message")),
+                "name": _text(stage.get("stage")) or "Stage",
+                "state": status_to_state.get(
+                    status,
+                    status if status in STAGE_VIEW_STATES else "failed",
+                ),
+                "detail": _text(stage.get("detail")),
             }
         )
     return views
@@ -805,30 +803,6 @@ def import_stage_views(stages: list[Any] | tuple[Any, ...]) -> list[dict[str, st
 def model_lab_control_states() -> dict[str, bool]:
     """Return every model-lab control and its disabled state."""
     return dict(MODEL_LAB_CONTROLS)
-
-
-def registered_file_rows() -> list[dict[str, str]]:
-    """Return three representative file rows, all with an unimplemented registration."""
-    samples = (
-        ("candidate.gguf", 2048),
-        ("candidate.safetensors", 1024),
-        ("candidate.bin", 1024),
-    )
-    rows: list[dict[str, str]] = []
-    for filename, size in samples:
-        stages = validate_upload(filename, size)["stages"]
-        registered = next(
-            stage for stage in stages if stage.get("name") == "Registered"
-        )
-        rows.append(
-            {
-                "Filename": filename,
-                "Format": validate_upload(filename, size)["detected_format"],
-                "Registered state": registered["state"],
-                "Detail": registered["detail"],
-            }
-        )
-    return rows
 
 
 def compare_runs(

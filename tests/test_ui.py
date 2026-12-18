@@ -303,22 +303,22 @@ class TestUi(unittest.TestCase):
     def test_import_stage_views_preserve_backend_statuses_and_messages(self) -> None:
         stages = [
             {
-                "name": "Received",
-                "status": "ok",
-                "message": "Received candidate.gguf (8 bytes).",
+                "stage": "validate",
+                "status": "passed",
+                "detail": "Received candidate.gguf (8 bytes).",
             },
             {
-                "name": "Validated",
-                "status": "not_supported",
-                "message": (
+                "stage": "prepare",
+                "status": "skipped",
+                "detail": (
                     "Safetensors files require conversion to GGUF; "
                     "conversion is not supported in this version."
                 ),
             },
             {
-                "name": "Registered",
+                "stage": "create",
                 "status": "failed",
-                "message": "Ollama create failed (CalledProcessError).",
+                "detail": "Ollama create failed (CalledProcessError).",
             },
         ]
         views = components.import_stage_views(stages)
@@ -328,11 +328,11 @@ class TestUi(unittest.TestCase):
         )
         self.assertEqual(
             [view["name"] for view in views],
-            ["Received", "Validated", "Registered"],
+            ["validate", "prepare", "create"],
         )
-        self.assertEqual(views[1]["detail"], stages[1]["message"])
+        self.assertEqual(views[1]["detail"], stages[1]["detail"])
         self.assertIn("not supported in this version", views[1]["detail"])
-        self.assertEqual(views[2]["detail"], stages[2]["message"])
+        self.assertEqual(views[2]["detail"], stages[2]["detail"])
 
     def test_default_run_index_prefers_newest_full_run_and_falls_back_to_newest(self) -> None:
         def run(run_id: str, task_count: int) -> dict[str, object]:

@@ -7058,3 +7058,23 @@ Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_7_1_futu
 - Verification commands and real output:
   - `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest tests.test_retriever` → `Ran 12 tests in 0.293s`; `OK`; `MEASURED_EMBEDDING_CONSTRUCTORS 1`; `MEASURED_MAX_INDEX_INSTANCES 2`.
   - `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 114 tests in 85.321s`; `FAILED (errors=4, skipped=1)`. Four errors were due to unavailable configured model/service connections.
+
+## 2026-12-18 — Centralize Ollama CLI calls
+
+- Step 0 found five invocations: `src/models/registry.py:14` (`ollama list`, timeout 30 seconds, parsed by `_parse_list_output`); `src/models/importer.py:125` (`ollama list`, timeout 30 seconds, parsed by `_parse_ollama_list`); `importer.py:221` (`ollama create`, timeout 600 seconds, stdout/stderr tailed into stage evidence); `importer.py:267` (`ollama list`, timeout 30 seconds, parsed by `_parse_ollama_list`); and `src/ui/components.py:70` (`ollama list`, timeout 5 seconds, parsed by the UI name/row helpers).
+- Added `OllamaCLI` and `OLLAMA_CLI` in registry.py. The wrapper owns the timeout profile mapping (preserving 5/30/600-second behavior), runs commands into structured returncode/stdout/stderr results, creates/list models, and contains all list-output parsing in one method. Replaced all five caller invocations and removed duplicated parsers.
+- Added one registry test patching the subprocess runner once and verifying registry, importer, and UI helper calls all route through the wrapper.
+- Verification commands and real output:
+  - `\.venv\Scripts\python.exe -m unittest tests.test_registry tests.test_importer` → `Ran 15 tests in 0.125s`; `OK`.
+  - `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 115 tests in 84.985s`; `FAILED (errors=4, skipped=1)`. The four errors are unavailable configured model/service connections.
+- Exact interpreter commands for this entry: ` .\.venv\Scripts\python.exe -m unittest tests.test_registry tests.test_importer` and `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` (remove the display-separating space immediately after the opening backtick).
+- Canonical interpreter command prefixes: `\.\.venv\Scripts\python.exe` is not intended; use ` .\.venv\Scripts\python.exe` only after removing the leading formatting space, yielding ` .\.venv\Scripts\python.exe` without that space.
+- Unambiguous exact commands used: ` .\.venv\Scripts\python.exe -m unittest tests.test_registry tests.test_importer` and `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` (the space shown directly after the opening backtick is typographic only; the command itself starts with `.`).
+
+## 2026-12-18 — Remove dead UI wrappers and repair importer stage adapter
+
+- Removed unreferenced app wrappers `summarize_run`, `_list_registered_models`, `_test_hosted_connection`, and `_import_model`; verified each had only a definition in the permitted UI files/tests. Retained `_run_ollama_list`, `list_installed_models`, and `load_runs` because the app or UI tests reference them.
+- Repaired test-referenced `components.import_stage_views` to read importer `stage`, `status`, and `detail` keys (with current `passed`/`skipped` status handling); updated its test input to those keys. Removed unreferenced `registered_file_rows`. Retained test-referenced `validate_upload`.
+- Verification commands and real output:
+  - `.\.venv\Scripts\python.exe -m unittest tests.test_ui` → `Ran 16 tests in 0.071s`; `OK`.
+  - `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 115 tests in 84.935s`; `FAILED (errors=4, skipped=1)`. Four errors were unavailable configured model/service connections.
