@@ -1,17 +1,30 @@
 import json
 import os
+import socket
 import unittest
 from types import SimpleNamespace
+from unittest import mock
+from unittest import mock
 from unittest.mock import patch
 
 import httpx
 
-from src.models.hosted import HostedAdapter, HostedClient
+from src.models.hosted import HostedAdapter, HostedClient, validate_base_url
 from src.agent.model_factory import candidate_model_config, create_candidate_model
 
-
 class TestHostedClient(unittest.TestCase):
+    def _patch_public_dns(self):
+        dns_patcher = patch(
+            "src.models.hosted.socket.getaddrinfo",
+            return_value=[
+                (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("8.8.8.8", 0))
+            ],
+        )
+        dns_patcher.start()
+        self.addCleanup(dns_patcher.stop)
+
     def make_client(self, handler, base_url="https://example.invalid/v1"):
+        self._patch_public_dns()
         transport = httpx.MockTransport(handler)
         return HostedClient(
             base_url=base_url,
@@ -93,6 +106,84 @@ class TestHostedClient(unittest.TestCase):
             HostedClient("file:///tmp", "demo", "secret-test-key", transport=transport)
         self.assertEqual(request_count, 0)
 
+    def test_cloud_metadata_ipv4_is_rejected_with_specific_reason(self):
+        with self.assertRaisesRegex(ValueError, "cloud metadata address"):
+            self.make_client(lambda request: httpx.Response(200), "http://169.254.169.254")
+
+    def test_private_ipv4_is_rejected_with_specific_reason(self):
+        with self.assertRaisesRegex(ValueError, "private address"):
+            self.make_client(lambda request: httpx.Response(200), "http://10.0.0.1")
+
+    def test_loopback_is_rejected_without_the_environment_flag(self):
+        with patch.dict(os.environ, {"NARADA_ALLOW_LOCAL_BASE_URL": ""}):
+            with self.assertRaisesRegex(ValueError, "loopback address"):
+                self.make_client(lambda request: httpx.Response(200), "http://127.0.0.1")
+
+    def test_hostname_resolving_to_loopback_is_rejected(self):
+        with patch(
+            "src.models.hosted.socket.getaddrinfo",
+            return_value=[
+                (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("8.8.8.8", 80)),
+                (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("127.0.0.1", 80))
+            ],
+        ) as resolver:
+            with self.assertRaisesRegex(ValueError, "loopback address"):
+                HostedClient(
+                    "http://internal.example",
+                    "demo-model",
+                    "secret-test-key",
+                    transport=httpx.MockTransport(lambda request: httpx.Response(200)),
+                )
+        resolver.assert_called_once()
+
+    def test_non_http_scheme_is_rejected_with_specific_reason(self):
+        with self.assertRaisesRegex(ValueError, "scheme must be http or https"):
+            self.make_client(lambda request: httpx.Response(200), "file:///tmp/model")
+
+    def test_loopback_is_allowed_and_recorded_when_flag_is_set(self):
+        with patch.dict(os.environ, {"NARADA_ALLOW_LOCAL_BASE_URL": "1"}), patch(
+            "src.models.hosted.socket.getaddrinfo",
+            return_value=[
+                (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("127.0.0.1", 80))
+            ],
+        ):
+            client = HostedClient(
+                "http://localhost",
+                "demo-model",
+                "secret-test-key",
+                transport=httpx.MockTransport(
+                    lambda request: httpx.Response(
+                        200,
+                        json={"choices": [{"message": {"content": "local reply"}}]},
+                    )
+                ),
+            )
+            reply = client.chat("hello")
+        self.assertTrue(client.local_base_url_bypass_used)
+        self.assertEqual(reply, "local reply")
+
+    def test_redirect_response_is_not_followed(self):
+        requests = []
+
+        def redirect(request):
+            requests.append(request)
+            return httpx.Response(
+                302,
+                headers={"Location": "https://redirected.example/path"},
+                request=request,
+            )
+
+        client = self.make_client(redirect)
+        with self.assertRaisesRegex(RuntimeError, "unexpected status 302"):
+            client.chat("hello")
+        self.assertEqual(len(requests), 1)
+
+    def test_base_url_validation_error_never_contains_api_key(self):
+        api_key = "secret-key-in-error-check"
+        with self.assertRaises(ValueError) as caught:
+            HostedClient("ftp://secret-key-in-error-check.example", "demo", api_key)
+        self.assertNotIn(api_key, str(caught.exception))
+
     def test_repr_redacts_api_key(self):
         client = self.make_client(lambda request: httpx.Response(200, json={}))
         representation = repr(client)
@@ -141,6 +232,7 @@ class TestHostedClient(unittest.TestCase):
         )
 
     def test_hosted_model_factory_reads_key_from_environment(self):
+        self._patch_public_dns()
         with patch.dict(os.environ, {"NARADA_HOSTED_API_KEY": "factory-test-key"}):
             with candidate_model_config(provider="hosted", base_url="https://example.invalid/v1"):
                 model = create_candidate_model("demo-model")
@@ -148,6 +240,7 @@ class TestHostedClient(unittest.TestCase):
         self.assertNotIn("factory-test-key", repr(model._client))
 
     def test_hosted_model_factory_refuses_missing_key(self):
+        self._patch_public_dns()
         with patch.dict(os.environ, {}, clear=True):
             with patch.dict("sys.modules", {"streamlit": SimpleNamespace(session_state={})}):
                 with candidate_model_config(provider="hosted", base_url="https://example.invalid/v1"):
@@ -158,5 +251,46 @@ class TestHostedClient(unittest.TestCase):
                         create_candidate_model("demo-model")
 
 
-if __name__ == "__main__":
-    unittest.main()
+class TestHostileBaseUrls(unittest.TestCase):
+    # Literals: no DNS, no network, instant.
+    HOSTILE_LITERALS = [
+        "http://169.254.169.254/latest/meta-data/",
+        "http://[fd00:ec2::254]/",
+        "http://127.0.0.1:11434",
+        "http://[::1]/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://10.0.0.1/",
+        "http://192.168.1.1/",
+        "http://172.16.0.1/",
+        "http://0.0.0.0/",
+        "http://100.64.0.1/",
+        "http://example.com@169.254.169.254/",
+        "file:///etc/passwd",
+        "http:///nohost",
+    ]
+
+    def test_every_hostile_literal_is_rejected(self):
+        for url in self.HOSTILE_LITERALS:
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    validate_base_url(url)
+
+    def test_unresolvable_names_are_rejected(self):
+        with mock.patch("socket.getaddrinfo", side_effect=OSError("no dns")):
+            for url in ["http://2130706433/", "http://0x7f000001/", "http://169.254.169.254./"]:
+                with self.subTest(url=url):
+                    with self.assertRaises(ValueError):
+                        validate_base_url(url)
+
+    def test_name_resolving_to_loopback_is_rejected(self):
+        resolved = [(2, 1, 6, "", ("127.0.0.1", 80))]
+        with mock.patch("socket.getaddrinfo", return_value=resolved):
+            with self.assertRaises(ValueError) as ctx:
+                validate_base_url("http://evil.example/")
+        self.assertIn("loopback", str(ctx.exception))
+
+    def test_transport_is_never_opened_for_a_hostile_url(self):
+        with mock.patch("httpx.Client") as transport:
+            with self.assertRaises(ValueError):
+                HostedClient("http://169.254.169.254/", "m", "sk-test")
+        transport.assert_not_called()

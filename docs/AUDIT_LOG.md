@@ -7089,3 +7089,12 @@ Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_7_1_futu
 - Real-log computed output: rubric churn = 23 tasks at least once / 6 more than once across 2026-11-30T11:26:53.766102Z [1.1.0] → 2026-11-30T12:24:42.845567Z [1.2.0] and 2026-11-30T12:24:42.845567Z [1.2.0] → 2026-11-30T13:21:46.471769Z [1.3.0]. Decision churn = 10 / 0 across 2026-11-30T13:21:46.471769Z [1.3.0] → 2026-11-30T13:40:18.742206Z [1.3.0].
 - Final post-adjustment verification: `.\.venv\Scripts\python.exe -m unittest tests.test_comparison` → `Ran 10 tests in 0.029s`; `OK`. `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 119 tests in 84.864s`; `FAILED (errors=4, skipped=1)` for the same unavailable model/service connections.
 - Final chronological-provenance adjustment verification: `.\.venv\Scripts\python.exe -m unittest tests.test_comparison` → `Ran 10 tests in 0.023s`; `OK`. `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 119 tests in 84.804s`; `FAILED (errors=4, skipped=1)` due to unavailable model/service connections.
+
+## 2026-12-18 — Validate hosted base URLs before requests
+
+- Step 0: `base_url` enters via `candidate_model_config(provider, base_url)` and `create_candidate_model(..., base_url=...)` in `src/agent/model_factory.py`; the hosted branch passes it into `create_hosted_adapter` and `HostedClient`. Prior validation only used a string prefix check for http/https. `httpx.Client` previously omitted `follow_redirects` (default false); it is now explicitly false. The Ollama branch constructs `ChatOllama` without using the hosted URL.
+- Added `validate_base_url`: validates http/https and host, resolves hostnames and evaluates all returned addresses, rejects metadata/private/loopback/link-local/IPv6 ULA addresses with distinct messages. Loopback requires `NARADA_ALLOW_LOCAL_BASE_URL=1`; the client records `local_base_url_bypass_used` and revalidates immediately before each request. Added eight requested tests.
+- Verification commands and real output:
+  - `\.venv\Scripts\python.exe -m unittest tests.test_hosted` → `Ran 22 tests in 0.017s`; `OK`.
+  - `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 127 tests in 84.940s`; `FAILED (errors=4, skipped=1)`. Four errors were unavailable configured model/service connections.
+- Exact hosted-test command: `.\.venv\Scripts\python.exe -m unittest tests.test_hosted` (`Ran 22 tests in 0.017s`; `OK`).
