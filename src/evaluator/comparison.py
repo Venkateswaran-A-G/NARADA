@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from datetime import datetime, timezone
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -104,82 +105,166 @@ def _judged_ids(records: list[Mapping[str, Any]]) -> set[str]:
 def compute_verdict_churn(
     base_run_id: str,
     results_path: Path | str = DEFAULT_RESULTS_PATH,
+    chain_mode: str = "full",
 ) -> dict[str, Any]:
-    """Compare stored verdicts across rubric revisions of one base run."""
+    """Classify time-ordered transitions and count verdict churn by transition kind."""
+    if chain_mode not in {"rubric_only", "full"}:
+        raise ValueError("chain_mode must be 'rubric_only' or 'full'")
     runs = load_runs(results_path)
     base = _find_run(runs, base_run_id)
     related = [base] + [
         run for run in runs if _text(run.get("rejudged_from")) == base_run_id
     ]
 
-    def rubric_version(run: Mapping[str, Any]) -> str:
-        summary = run.get("summary")
-        if isinstance(summary, Mapping):
-            return _text(summary.get("rubric_version"))
-        return ""
-
-    by_version: dict[str, dict[str, Any]] = {}
-    for run in related:
-        version = rubric_version(run)
-        if version:
-            by_version[version] = run
-    versions = sorted(
-        by_version,
-        key=lambda version: tuple(
-            (0, int(part)) if part.isdigit() else (1, part)
-            for part in version.split(".")
-        ),
-    )
-    run_ids = [_text(by_version[version].get("run_id")) for version in versions]
-    if len(versions) < 2:
-        return {
-            "available": False,
-            "reason": "fewer than two rubric versions are stored for this base run",
-            "rubric_versions": versions,
-            "run_ids": run_ids,
+    def version_set(run: Mapping[str, Any]) -> list[str]:
+        versions = {
+            _text(_judge(record).get("rubric_version"))
+            for record in _records(run)
+            if _text(_judge(record).get("rubric_version"))
         }
+        return sorted(versions)
 
-    transition_ids: list[set[str]] = []
-    transitions: list[dict[str, Any]] = []
-    for earlier, later in zip(versions, versions[1:]):
+    def started_at_key(run: Mapping[str, Any]) -> tuple[Any, ...]:
+        value = _text(run.get("started_at"))
+        run_id = _text(run.get("run_id"))
+        if not value:
+            return (0, "", run_id)
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return (1, parsed.timestamp(), run_id)
+        except ValueError:
+            return (2, value, run_id)
+
+    ordered_runs = sorted(related, key=started_at_key)
+    version_sets = [version_set(run) for run in ordered_runs]
+    all_transitions: list[dict[str, Any]] = []
+    for earlier, later, earlier_versions, later_versions in zip(
+        ordered_runs,
+        ordered_runs[1:],
+        version_sets,
+        version_sets[1:],
+    ):
         earlier_verdicts = {
             _text(record.get("task_id")): _verdict(record)
-            for record in _records(by_version[earlier])
+            for record in _records(earlier)
             if _text(record.get("task_id"))
         }
         later_verdicts = {
             _text(record.get("task_id")): _verdict(record)
-            for record in _records(by_version[later])
+            for record in _records(later)
             if _text(record.get("task_id"))
         }
-        transition_ids.append({
+        changed_ids = sorted(
             task_id
             for task_id in earlier_verdicts.keys() & later_verdicts.keys()
             if earlier_verdicts[task_id] != later_verdicts[task_id]
-        })
-        transitions.append(
+        )
+        if earlier_versions != later_versions:
+            kind = "RUBRIC CHANGE"
+        elif changed_ids:
+            kind = "DECISION CHANGE"
+        else:
+            kind = "NO CHANGE"
+        all_transitions.append(
             {
-                "from_version": earlier,
-                "to_version": later,
-                "moved_count": len(transition_ids[-1]),
-                "moved_task_ids": sorted(transition_ids[-1]),
+                "from_run_id": _text(earlier.get("run_id")),
+                "to_run_id": _text(later.get("run_id")),
+                "from_version_set": earlier_versions,
+                "to_version_set": later_versions,
+                "kind": kind,
+                "moved_task_ids": changed_ids,
             }
         )
-    moved_at_least_once = set().union(*transition_ids)
+
+    transitions = (
+        all_transitions
+        if chain_mode == "full"
+        else [
+            transition
+            for transition in all_transitions
+            if transition["kind"] == "RUBRIC CHANGE"
+        ]
+    )
+    selected_run_id_set = {
+        run_id
+        for transition in transitions
+        for run_id in (transition["from_run_id"], transition["to_run_id"])
+    }
+    used_run_ids = [
+        _text(run.get("run_id"))
+        for run in ordered_runs
+        if _text(run.get("run_id")) in selected_run_id_set
+    ]
+    if not used_run_ids:
+        used_run_ids = [_text(run.get("run_id")) for run in ordered_runs]
+    runs_by_id = {_text(run.get("run_id")): run for run in ordered_runs}
+    used_version_sets = [
+        {"run_id": run_id, "versions": version_set(runs_by_id[run_id])}
+        for run_id in used_run_ids
+    ]
+    if len(transitions) < 2:
+        reason = f"fewer than two transitions in the {chain_mode} chain"
+        return {
+            "available": False,
+            "marker": "not-available",
+            "reason": reason,
+            "chain_mode": chain_mode,
+            "transitions": transitions,
+            "run_ids": used_run_ids,
+            "version_sets": used_version_sets,
+        }
+
+    def counts_for(kind_transitions: list[dict[str, Any]]) -> dict[str, Any]:
+        task_ids_by_transition = [set(item["moved_task_ids"]) for item in kind_transitions]
+        moved_at_least_once = set().union(*task_ids_by_transition) if task_ids_by_transition else set()
+        moved_more_than_once = {
+            task_id
+            for task_id in moved_at_least_once
+            if sum(task_id in ids for ids in task_ids_by_transition) > 1
+        }
+        category_run_id_set = {
+            run_id
+            for item in kind_transitions
+            for run_id in (item["from_run_id"], item["to_run_id"])
+        }
+        category_run_ids = [
+            run_id for run_id in used_run_ids if run_id in category_run_id_set
+        ]
+        return {
+            "moved_at_least_once": len(moved_at_least_once),
+            "moved_more_than_once": len(moved_more_than_once),
+            "moved_task_ids": sorted(moved_at_least_once),
+            "moved_more_than_once_ids": sorted(moved_more_than_once),
+            "run_ids": category_run_ids,
+            "version_sets": [
+                {"run_id": run_id, "versions": version_set(runs_by_id[run_id])}
+                for run_id in category_run_ids
+            ],
+            "transitions": kind_transitions,
+        }
+
+    rubric_transitions = [item for item in transitions if item["kind"] == "RUBRIC CHANGE"]
+    decision_transitions = [item for item in transitions if item["kind"] == "DECISION CHANGE"]
+    moved_task_ids = set().union(*(set(item["moved_task_ids"]) for item in transitions))
     moved_more_than_once = {
         task_id
-        for task_id in moved_at_least_once
-        if sum(task_id in changed for changed in transition_ids) > 1
+        for task_id in moved_task_ids
+        if sum(task_id in item["moved_task_ids"] for item in transitions) > 1
     }
     return {
         "available": True,
-        "moved_at_least_once": len(moved_at_least_once),
-        "moved_more_than_once": len(moved_more_than_once),
-        "moved_task_ids": sorted(moved_at_least_once),
-        "moved_more_than_once_ids": sorted(moved_more_than_once),
+        "chain_mode": chain_mode,
         "transitions": transitions,
-        "rubric_versions": versions,
-        "run_ids": run_ids,
+        "run_ids": used_run_ids,
+        "version_sets": used_version_sets,
+        "moved_at_least_once": len(moved_task_ids),
+        "moved_more_than_once": len(moved_more_than_once),
+        "moved_task_ids": sorted(moved_task_ids),
+        "moved_more_than_once_ids": sorted(moved_more_than_once),
+        "rubric_churn": counts_for(rubric_transitions),
+        "decision_churn": counts_for(decision_transitions),
     }
 
 

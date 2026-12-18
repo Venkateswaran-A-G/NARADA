@@ -493,20 +493,37 @@ def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
     churn_base_id = components._text(run_a.get("rejudged_from")) or run_id_a
     churn = compute_verdict_churn(churn_base_id, results_path=RESULTS_PATH)
     if churn["available"]:
-        transition_counts = "; ".join(
-            f"{transition['from_version']}→{transition['to_version']}: "
-            f"{transition['moved_count']} tasks"
-            for transition in churn["transitions"]
+        def version_set_label(versions: list[str]) -> str:
+            if not versions:
+                return "no rubric version"
+            if len(versions) > 1:
+                return f"MIXED: {', '.join(versions)}"
+            return versions[0]
+
+        for transition in churn["transitions"]:
+            from_versions = version_set_label(transition["from_version_set"])
+            to_versions = version_set_label(transition["to_version_set"])
+            changed_ids = ", ".join(transition["moved_task_ids"]) or "none"
+            st.markdown(
+                f"**{transition['kind']}** | run `{transition['from_run_id']}` "
+                f"[{from_versions}] → run `{transition['to_run_id']}` "
+                f"[{to_versions}] | changed task ids: {changed_ids}"
+            )
+        rubric_churn = churn["rubric_churn"]
+        decision_churn = churn["decision_churn"]
+        st.markdown(
+            f"**Rubric churn:** {rubric_churn['moved_at_least_once']} task(s) "
+            f"changed at least once; {rubric_churn['moved_more_than_once']} "
+            "changed in more than one rubric transition."
         )
         st.markdown(
-            f"Across rubric versions {', '.join(churn['rubric_versions'])} "
-            f"(runs {', '.join(churn['run_ids'])}), "
-            f"adjacent transition counts were {transition_counts}; "
-            f"{churn['moved_at_least_once']} task verdicts moved at least once; "
-            f"{churn['moved_more_than_once']} moved in more than one transition."
+            f"**Decision churn:** {decision_churn['moved_at_least_once']} task(s) "
+            f"changed at least once; {decision_churn['moved_more_than_once']} "
+            "changed in more than one decision transition."
         )
     else:
-        st.markdown(f"Verdict churn is not available: {churn['reason']}.")
+        st.markdown(f"**Rubric churn:** not-available — {churn['reason']}.")
+        st.markdown(f"**Decision churn:** not-available — {churn['reason']}.")
     st.caption("Rule-based from stored records; no model was called for this comparison.")
 
 

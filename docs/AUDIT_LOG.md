@@ -7078,3 +7078,14 @@ Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_7_1_futu
 - Verification commands and real output:
   - `.\.venv\Scripts\python.exe -m unittest tests.test_ui` → `Ran 16 tests in 0.071s`; `OK`.
   - `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 115 tests in 84.935s`; `FAILED (errors=4, skipped=1)`. Four errors were unavailable configured model/service connections.
+
+## 2026-12-18 — Classify and time-order verdict churn
+
+- Read rubric versions from each record's `judge.rubric_version`, retained mixed version sets, and ordered the base/rejudged chain by `started_at` (missing base start time is placed before timestamped revisions). Transitions now classify as rubric change, decision change, or no change and carry both run ids, version sets, and changed task ids. Added `full` and `rubric_only` chain modes, per-kind counts, ids, and version-set provenance. The UI prints each transition and task ids before labeled rubric/decision churn counts.
+- Added four synthetic-log tests for a one-run marker, decision-only transition, deterministic same-version time ordering, and exact rubric-only/full counts including repeated movement; updated the two prior churn tests for record-level rubric versions.
+- Verification commands and exact result lines:
+  - `.\.venv\Scripts\python.exe -m unittest tests.test_comparison` → `Ran 10 tests in 0.034s`; `OK`.
+  - `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 119 tests in 84.937s`; `FAILED (errors=4, skipped=1)`. Four errors were unavailable configured model/service connections.
+- Real-log computed output: rubric churn = 23 tasks at least once / 6 more than once across 2026-11-30T11:26:53.766102Z [1.1.0] → 2026-11-30T12:24:42.845567Z [1.2.0] and 2026-11-30T12:24:42.845567Z [1.2.0] → 2026-11-30T13:21:46.471769Z [1.3.0]. Decision churn = 10 / 0 across 2026-11-30T13:21:46.471769Z [1.3.0] → 2026-11-30T13:40:18.742206Z [1.3.0].
+- Final post-adjustment verification: `.\.venv\Scripts\python.exe -m unittest tests.test_comparison` → `Ran 10 tests in 0.029s`; `OK`. `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 119 tests in 84.864s`; `FAILED (errors=4, skipped=1)` for the same unavailable model/service connections.
+- Final chronological-provenance adjustment verification: `.\.venv\Scripts\python.exe -m unittest tests.test_comparison` → `Ran 10 tests in 0.023s`; `OK`. `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 119 tests in 84.804s`; `FAILED (errors=4, skipped=1)` due to unavailable model/service connections.
