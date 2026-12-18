@@ -15,6 +15,7 @@ import streamlit as st
 
 from src.evaluator.comparison import (
     compare_runs_by_id,
+    compute_verdict_churn,
     two_column_rows,
     verify_shared_verdict_counts,
 )
@@ -519,6 +520,23 @@ def _render_comparison_tab(runs: list[dict[str, Any]]) -> None:
     st.subheader("Written conclusion")
     for sentence in comparison["conclusion_sentences"]:
         st.markdown(sentence)
+    churn_base_id = components._text(run_a.get("rejudged_from")) or run_id_a
+    churn = compute_verdict_churn(churn_base_id, results_path=RESULTS_PATH)
+    if churn["available"]:
+        transition_counts = "; ".join(
+            f"{transition['from_version']}→{transition['to_version']}: "
+            f"{transition['moved_count']} tasks"
+            for transition in churn["transitions"]
+        )
+        st.markdown(
+            f"Across rubric versions {', '.join(churn['rubric_versions'])} "
+            f"(runs {', '.join(churn['run_ids'])}), "
+            f"adjacent transition counts were {transition_counts}; "
+            f"{churn['moved_at_least_once']} task verdicts moved at least once; "
+            f"{churn['moved_more_than_once']} moved in more than one transition."
+        )
+    else:
+        st.markdown(f"Verdict churn is not available: {churn['reason']}.")
     st.caption("Rule-based from stored records; no model was called for this comparison.")
 
 

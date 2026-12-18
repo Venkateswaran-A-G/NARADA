@@ -14,9 +14,7 @@ from typing import Any
 
 DEFAULT_RESULTS_PATH = Path("data/results_log.json")
 JUDGED_VERDICTS = frozenset({"correct", "incorrect", "inconclusive"})
-INSTABILITY_TOTAL_TASKS = 150
-INSTABILITY_MOVED_ONCE = 23
-INSTABILITY_MOVED_TWICE = 6
+MIN_SHARED_TASKS = 150
 
 
 def _text(value: Any) -> str:
@@ -100,6 +98,88 @@ def _judged_ids(records: list[Mapping[str, Any]]) -> set[str]:
         _text(record.get("task_id"))
         for record in records
         if _verdict(record) in JUDGED_VERDICTS
+    }
+
+
+def compute_verdict_churn(
+    base_run_id: str,
+    results_path: Path | str = DEFAULT_RESULTS_PATH,
+) -> dict[str, Any]:
+    """Compare stored verdicts across rubric revisions of one base run."""
+    runs = load_runs(results_path)
+    base = _find_run(runs, base_run_id)
+    related = [base] + [
+        run for run in runs if _text(run.get("rejudged_from")) == base_run_id
+    ]
+
+    def rubric_version(run: Mapping[str, Any]) -> str:
+        summary = run.get("summary")
+        if isinstance(summary, Mapping):
+            return _text(summary.get("rubric_version"))
+        return ""
+
+    by_version: dict[str, dict[str, Any]] = {}
+    for run in related:
+        version = rubric_version(run)
+        if version:
+            by_version[version] = run
+    versions = sorted(
+        by_version,
+        key=lambda version: tuple(
+            (0, int(part)) if part.isdigit() else (1, part)
+            for part in version.split(".")
+        ),
+    )
+    run_ids = [_text(by_version[version].get("run_id")) for version in versions]
+    if len(versions) < 2:
+        return {
+            "available": False,
+            "reason": "fewer than two rubric versions are stored for this base run",
+            "rubric_versions": versions,
+            "run_ids": run_ids,
+        }
+
+    transition_ids: list[set[str]] = []
+    transitions: list[dict[str, Any]] = []
+    for earlier, later in zip(versions, versions[1:]):
+        earlier_verdicts = {
+            _text(record.get("task_id")): _verdict(record)
+            for record in _records(by_version[earlier])
+            if _text(record.get("task_id"))
+        }
+        later_verdicts = {
+            _text(record.get("task_id")): _verdict(record)
+            for record in _records(by_version[later])
+            if _text(record.get("task_id"))
+        }
+        transition_ids.append({
+            task_id
+            for task_id in earlier_verdicts.keys() & later_verdicts.keys()
+            if earlier_verdicts[task_id] != later_verdicts[task_id]
+        })
+        transitions.append(
+            {
+                "from_version": earlier,
+                "to_version": later,
+                "moved_count": len(transition_ids[-1]),
+                "moved_task_ids": sorted(transition_ids[-1]),
+            }
+        )
+    moved_at_least_once = set().union(*transition_ids)
+    moved_more_than_once = {
+        task_id
+        for task_id in moved_at_least_once
+        if sum(task_id in changed for changed in transition_ids) > 1
+    }
+    return {
+        "available": True,
+        "moved_at_least_once": len(moved_at_least_once),
+        "moved_more_than_once": len(moved_more_than_once),
+        "moved_task_ids": sorted(moved_at_least_once),
+        "moved_more_than_once_ids": sorted(moved_more_than_once),
+        "transitions": transitions,
+        "rubric_versions": versions,
+        "run_ids": run_ids,
     }
 
 
@@ -202,7 +282,6 @@ def build_conclusion_sentences(comparison: Mapping[str, Any]) -> list[str]:
             f"On the {shared_count} shared judged tasks, no correct-rate fraction "
             "can be produced."
         )
-        gap_fraction = None
     else:
         second_sentence = (
             f"On the {shared_count} shared judged tasks, the correct rate was "
@@ -216,27 +295,10 @@ def build_conclusion_sentences(comparison: Mapping[str, Any]) -> list[str]:
                 else "neither was higher."
             )
         )
-        gap_fraction = abs(rate_a - rate_b)
 
-    instability_fraction = INSTABILITY_MOVED_ONCE / INSTABILITY_TOTAL_TASKS
-    if gap_fraction is None:
-        comparison_word = "cannot be compared with"
-        gap_text = "no gap"
-    else:
-        comparison_word = (
-            "larger than"
-            if gap_fraction > instability_fraction
-            else "smaller than"
-            if gap_fraction < instability_fraction
-            else "equal to"
-        )
-        gap_text = f"{gap_fraction:.6f}"
     third_sentence = (
-        f"The measured gap ({gap_text}) is {comparison_word} the judge's "
-        f"measured instability: {INSTABILITY_MOVED_ONCE} of "
-        f"{INSTABILITY_TOTAL_TASKS} verdicts moved at least once across the three "
-        f"rubrics, and {INSTABILITY_MOVED_TWICE} moved twice, with every answer "
-        "frozen."
+        "Judge verdict churn is computed from stored rubric revisions and is "
+        "reported separately below."
     )
     fourth_sentence = (
         "The limit: designed tasks, one rubric, one judge, one machine, "
@@ -291,7 +353,7 @@ def compare_runs_by_id(
         "run_id_b": run_id_b,
         "shared_judged_ids": shared_ids,
         "shared_judged_count": len(shared_ids),
-        "shared_set_is_150": len(shared_ids) == INSTABILITY_TOTAL_TASKS,
+        "shared_set_is_150": len(shared_ids) == MIN_SHARED_TASKS,
         "a": _run_metrics(run_a, set(shared_ids)),
         "b": _run_metrics(run_b, set(shared_ids)),
     }
@@ -394,9 +456,9 @@ def format_two_column_report(comparison: Mapping[str, Any]) -> str:
         )
     shared_count = int(comparison["shared_judged_count"])
     lines.append(f"SHARED_JUDGED_COUNT {shared_count}")
-    if shared_count < INSTABILITY_TOTAL_TASKS:
+    if shared_count < MIN_SHARED_TASKS:
         lines.append(
-            f"Shared judged set is smaller than {INSTABILITY_TOTAL_TASKS}: "
+            f"Shared judged set is smaller than {MIN_SHARED_TASKS}: "
             f"{shared_count} task(s)."
         )
     return "\n".join(lines)

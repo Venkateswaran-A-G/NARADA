@@ -7024,3 +7024,17 @@ Saved: D:\NARADA\docs\report-figures\fig_7_1_future_roadmap.png (1344 x 756, 179
 ```
 
 Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_7_1_future_roadmap.png` confirmed the updated title `FIGURE 7.1: NARADA FUTURE ENGINEERING ROADMAP` while keeping the entire artwork, layout, colors, icons, ascending roadmap highway, and all diagram text identical to `docs/report-figures/fig_8_1_future_roadmap.png`. No source code or `.venv` files were modified, and no `unittest` suite was run for this figure-editing task.
+
+## 2026-12-17 — Compute verdict churn from stored runs
+
+- Removed the hardcoded verdict instability counts. Added `compute_verdict_churn` to collect a base run and its `rejudged_from` revisions, sort rubric versions, count changed task verdicts per adjacent transition, and identify tasks changing in more than one transition. The comparison tab reports computed values or an explicit unavailable reason.
+- Added two synthetic results-log tests (single-version unavailable; three-version churn with a task changing twice).
+- Verification commands and real output:
+  - `\.venv\Scripts\python.exe -m unittest discover` → `Ran 0 tests ... NO TESTS RAN` (default discovery does not find the repository tests).
+  - `\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 111 tests in 86.348s`; `FAILED (errors=4, skipped=1)`. The four errors were environment-related model/service connection failures; one test was skipped.
+  - `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 111 tests ...`; `FAILED (errors=4, skipped=1)`. Offline mode avoided Hub retries; four tests still could not connect to the configured Ollama service.
+  - `\.venv\Scripts\python.exe -m unittest tests.test_comparison` → `Ran 6 tests in 0.017s`; `OK`.
+  - `git diff --check` → no whitespace errors (Git printed line-ending conversion warnings for the three edited source files).
+  - `git diff --stat` → `src/evaluator/comparison.py | 104 +++++++++++++++++++++++++++++++++-----------`; `src/ui/app.py | 12 +++++`; `tests/test_comparison.py | 62 ++++++++++++++++++++++++++`; `3 files changed, 152 insertions(+), 26 deletions(-)`.
+- Results-log group `30-11-2026 11:26:53`: rubric versions `1.1.0, 1.2.0, 1.3.0`; corresponding runs `30-11-2026 11:26:53, 30-11-2026 12:24:42, 30-11-2026 13:40:18`; computed moved-at-least-once `29`, moved-more-than-once `8`. Former hardcoded values: `150 / 23 / 6`.
+- Final per-transition reporting was added after the initial audit entry. Final verification: `\.venv\Scripts\python.exe -m unittest tests.test_comparison` → `Ran 6 tests in 0.016s`; `OK`. `$env:HF_HUB_OFFLINE='1'; \.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 111 tests in 85.977s`; `FAILED (errors=4, skipped=1)` due unavailable configured model/service connections.
