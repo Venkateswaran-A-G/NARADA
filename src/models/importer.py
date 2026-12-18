@@ -14,7 +14,11 @@ from typing import Any
 from src.models.registry import OLLAMA_CLI, register_imported
 
 
-_MODEL_NAME = re.compile(r"^[a-z0-9._-]+$")
+_MODEL_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,99}$")
+_MODEL_NAME_HINT = (
+    "model name must be 1 to 100 characters, start with a lowercase letter or digit, "
+    "and contain only lowercase letters, digits, dot, dash, or underscore"
+)
 _GGUF_HEADER_SIZE = 24
 
 
@@ -152,7 +156,7 @@ def import_model(path: str | os.PathLike[str], name: str, overwrite: bool = Fals
     name_check: dict[str, Any] = {"valid": name_valid, "name": name}
     validation_error = inspection.get("error")
     if not validation_error and not name_valid:
-        validation_error = "model name must contain lowercase letters, digits, dot, dash, or underscore only"
+                validation_error = _MODEL_NAME_HINT
     if not validation_error and not overwrite:
         try:
             name_check.update(_existing_name_check(name))
@@ -174,34 +178,64 @@ def import_model(path: str | os.PathLike[str], name: str, overwrite: bool = Fals
 
     absolute_model_path = Path(path).expanduser().resolve()
     modelfile_contents = f'FROM "{absolute_model_path}"\n'
-    modelfile_path: Path | None = None
+    workspace: Path | None = None
     try:
-        modelfile_dir = Path(tempfile.gettempdir()) / "narada-gguf-import"
-        modelfile_dir.mkdir(parents=True, exist_ok=True)
-        modelfile_path = modelfile_dir / f"{name}.Modelfile"
-        modelfile_path.write_text(modelfile_contents, encoding="utf-8")
-        if modelfile_path.read_text(encoding="utf-8") != modelfile_contents:
-            raise OSError("Modelfile read-back did not match written contents")
-    except OSError as exc:
-        detail = {"error": str(exc), "path": str(modelfile_path) if modelfile_path else None}
-        stages.append(_stage("prepare", "failed", detail))
-        stages.extend(_skipped_stages(f"prepare failed: {exc}", 2))
-        return stages
-    prepare_detail = {"path": str(modelfile_path.resolve()), "contents": modelfile_contents}
-    stages.append(_stage("prepare", "passed", prepare_detail))
-
-    try:
-        created = OLLAMA_CLI.create_model(name, str(modelfile_path.resolve()))
-        create_stdout = _tail(created["stdout"])
-        create_stderr = _tail(created["stderr"])
-        create_evidence = {
-            "command": created["command"],
-            "returncode": created["returncode"],
-            "stdout": create_stdout,
-            "stderr": create_stderr,
+        try:
+            workspace = Path(tempfile.mkdtemp(prefix="narada-gguf-import-"))
+            modelfile_path = workspace / f"{name}.Modelfile"
+            modelfile_path.write_text(modelfile_contents, encoding="utf-8")
+            if modelfile_path.read_text(encoding="utf-8") != modelfile_contents:
+                raise OSError("Modelfile read-back did not match written contents")
+        except OSError as exc:
+            detail = {"error": str(exc), "path": str(workspace) if workspace else None}
+            stages.append(_stage("prepare", "failed", detail))
+            stages.extend(_skipped_stages(f"prepare failed: {exc}", 2))
+            return stages
+        prepare_detail = {
+            "path": str(modelfile_path.resolve()),
+            "contents": modelfile_contents,
+            "retained": False,
         }
-        if isinstance(created["error"], subprocess.TimeoutExpired):
-            exc = created["error"]
+        stages.append(_stage("prepare", "passed", prepare_detail))
+
+        created: dict[str, Any] | None = None
+        try:
+            created = OLLAMA_CLI.create_model(name, str(modelfile_path.resolve()))
+            create_stdout = _tail(created["stdout"])
+            create_stderr = _tail(created["stderr"])
+            create_evidence = {
+                "command": created["command"],
+                "returncode": created["returncode"],
+                "stdout": create_stdout,
+                "stderr": create_stderr,
+            }
+            if isinstance(created["error"], subprocess.TimeoutExpired):
+                exc = created["error"]
+                reason = (
+                    "ollama create timed out after "
+                    f"{OLLAMA_CLI.TIMEOUT_SECONDS['create']} seconds"
+                )
+                stages.append(_stage("create", "failed", f"{reason}: {exc}", **create_evidence))
+                stages.extend(_skipped_stages(reason, 3))
+                return stages
+            if created["error"] is not None:
+                exc = created["error"]
+                create_evidence["stderr"] = _tail(getattr(exc, "stderr", None)) or str(exc)
+                stages.append(_stage("create", "failed", str(exc), **create_evidence))
+                stages.extend(_skipped_stages(f"create failed: {exc}", 3))
+                return stages
+            if created["returncode"] != 0:
+                reason = f"ollama create exited with return code {created['returncode']}"
+                stages.append(_stage("create", "failed", reason, **create_evidence))
+                stages.extend(_skipped_stages(reason, 3))
+                return stages
+        except subprocess.TimeoutExpired as exc:
+            create_evidence = {
+                "command": created["command"] if created else ["ollama", "create", name, "-f", "<temporary>"],
+                "returncode": None,
+                "stdout": _tail(exc.stdout),
+                "stderr": _tail(exc.stderr),
+            }
             reason = (
                 "ollama create timed out after "
                 f"{OLLAMA_CLI.TIMEOUT_SECONDS['create']} seconds"
@@ -209,44 +243,21 @@ def import_model(path: str | os.PathLike[str], name: str, overwrite: bool = Fals
             stages.append(_stage("create", "failed", f"{reason}: {exc}", **create_evidence))
             stages.extend(_skipped_stages(reason, 3))
             return stages
-        if created["error"] is not None:
-            exc = created["error"]
-            create_evidence["stderr"] = _tail(getattr(exc, "stderr", None)) or str(exc)
+        except OSError as exc:
+            create_evidence = {
+                "command": created["command"] if created else ["ollama", "create", name, "-f", "<temporary>"],
+                "returncode": None,
+                "stdout": "",
+                "stderr": str(exc),
+            }
             stages.append(_stage("create", "failed", str(exc), **create_evidence))
             stages.extend(_skipped_stages(f"create failed: {exc}", 3))
             return stages
-        if created["returncode"] != 0:
-            reason = f"ollama create exited with return code {created['returncode']}"
-            stages.append(_stage("create", "failed", reason, **create_evidence))
-            stages.extend(_skipped_stages(reason, 3))
-            return stages
-    except subprocess.TimeoutExpired as exc:
-        create_evidence = {
-            "command": created["command"],
-            "returncode": None,
-            "stdout": _tail(exc.stdout),
-            "stderr": _tail(exc.stderr),
-        }
-        reason = (
-            "ollama create timed out after "
-            f"{OLLAMA_CLI.TIMEOUT_SECONDS['create']} seconds"
-        )
-        stages.append(_stage("create", "failed", f"{reason}: {exc}", **create_evidence))
-        stages.extend(_skipped_stages(reason, 3))
-        return stages
-    except OSError as exc:
-        create_evidence = {
-            "command": created["command"],
-            "returncode": None,
-            "stdout": "",
-            "stderr": str(exc),
-        }
-        stages.append(_stage("create", "failed", str(exc), **create_evidence))
-        stages.extend(_skipped_stages(f"create failed: {exc}", 3))
-        return stages
 
-    stages.append(_stage("create", "passed", "ollama create returned zero", **create_evidence))
-
+        stages.append(_stage("create", "passed", "ollama create returned zero", **create_evidence))
+    finally:
+        if workspace is not None:
+            shutil.rmtree(workspace, ignore_errors=True)
     try:
         verified = OLLAMA_CLI.list_models(parse_profile="importer")
         if verified["error"] is not None:

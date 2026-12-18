@@ -6,7 +6,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from src.models import importer, registry
-
+from src.models.importer import import_model
+from src.models.registry import OLLAMA_CLI
 
 def _valid_header(version=3, tensors=2, metadata=1):
     return (
@@ -141,7 +142,9 @@ class TestImportStages(unittest.TestCase):
         prepare = stages[1]["detail"]
         self.assertTrue(Path(prepare["path"]).is_absolute())
         self.assertIn(str(self.model_path.resolve()), prepare["contents"])
-        self.assertEqual(Path(prepare["path"]).read_text(encoding="utf-8"), prepare["contents"])
+        self.assertFalse(prepare["retained"])
+        self.assertFalse(Path(prepare["path"]).exists())
+        self.assertFalse(Path(prepare["path"]).parent.exists())
 
 
 class TestModelRegistry(unittest.TestCase):
@@ -169,7 +172,66 @@ class TestModelRegistry(unittest.TestCase):
         self.assertEqual(result["status"], "unknown")
         self.assertEqual(result["source"], "unknown")
         self.assertFalse(result["installed"])
+        
+class TestImportWorkspace(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.model_path = Path(self.directory.name) / "model.gguf"
+        self.model_path.write_bytes(_valid_header())
 
+    def _import(self, name, create_result=None, list_stdout=None):
+        create_result = create_result or SimpleNamespace(
+            returncode=0, stdout="model created", stderr=""
+        )
+        list_result = SimpleNamespace(
+            returncode=0,
+            stdout=list_stdout or f"NAME ID SIZE MODIFIED\n{name}:latest id 1 GB now\n",
+            stderr="",
+        )
+        with patch("src.models.importer.shutil.which", return_value=None), patch(
+            "src.models.importer.subprocess.run", side_effect=[create_result, list_result]
+        ):
+            return importer.import_model(self.model_path, name)
 
+    def _prepare_paths(self, stages):
+        return [
+            stage["detail"]["path"]
+            for stage in stages
+            if stage["stage"] == "prepare" and stage["status"] == "passed"
+        ]
+
+    def test_two_imports_same_name_get_different_modelfile_paths(self):
+        first = self._prepare_paths(self._import("samename"))
+        second = self._prepare_paths(self._import("samename"))
+        self.assertEqual(len(first), 1)
+        self.assertEqual(len(second), 1)
+        self.assertNotEqual(first[0], second[0])
+
+    def test_slash_in_name_fails_at_validate(self):
+        stages = importer.import_model(self.model_path, "../escape")
+        self.assertEqual(stages[0]["stage"], "validate")
+        self.assertEqual(stages[0]["status"], "failed")
+        self.assertEqual({stage["status"] for stage in stages[1:]}, {"skipped"})
+
+    def test_dot_only_name_fails_at_validate(self):
+        stages = importer.import_model(self.model_path, "..")
+        self.assertEqual(stages[0]["stage"], "validate")
+        self.assertEqual(stages[0]["status"], "failed")
+
+    def test_workspace_is_removed_after_success(self):
+        stages = self._import("goodname")
+        self.assertEqual([stage["status"] for stage in stages], ["passed"] * 4)
+        path = Path(self._prepare_paths(stages)[0])
+        self.assertFalse(path.exists())
+        self.assertFalse(path.parent.exists())
+
+    def test_workspace_is_removed_after_create_failure(self):
+        stages = self._import(
+            "goodname", create_result=SimpleNamespace(returncode=1, stdout="", stderr="boom")
+        )
+        path = Path(self._prepare_paths(stages)[0])
+        self.assertFalse(path.exists())
+        self.assertFalse(path.parent.exists())
 if __name__ == "__main__":
     unittest.main()
