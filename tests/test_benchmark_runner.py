@@ -43,6 +43,42 @@ def _write_pilot_csv(
 
 
 class TestBenchmarkRunner(unittest.TestCase):
+    def test_exception_record_matches_successful_record_schema(self) -> None:
+        task = {
+            "task_id": "schema_task",
+            "question": "Use retrieval and preserve record keys.",
+            "expected": "expected",
+            "category": "retrieval",
+            "tool_required": "none",
+            "difficulty": "easy",
+            "use_retrieval": True,
+        }
+        successful_state = {
+            "answer": "successful answer",
+            "model_name": "schema-model",
+            "retrieval_score": 0.8,
+            "retrieval_floor": 0.3,
+            "retrieval_below_floor": False,
+            "retrieval_top_score": 0.8,
+            "retrieved_text": "retrieved content",
+            "tool_events": [],
+            "tool_error": None,
+        }
+
+        with patch.object(
+            benchmark_runner.compiled_graph,
+            "invoke",
+            side_effect=[successful_state, RuntimeError("forced task failure")],
+        ):
+            successful = benchmark_runner.run_single_task(task)
+            failed = benchmark_runner.run_single_task(task)
+
+        self.assertEqual(set(failed), set(successful))
+        self.assertFalse(failed["retrieval_below_floor"])
+        self.assertIsNone(failed["retrieval_top_score"])
+        self.assertEqual(failed["status"], "failed")
+        print(f"FAILURE_RECORD {failed}")
+
     def test_three_fake_tasks_completed_with_durations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)

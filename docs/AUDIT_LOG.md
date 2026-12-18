@@ -7038,3 +7038,14 @@ Visual inspection via `read_file` on `D:\NARADA\docs\report-figures\fig_7_1_futu
   - `git diff --stat` → `src/evaluator/comparison.py | 104 +++++++++++++++++++++++++++++++++-----------`; `src/ui/app.py | 12 +++++`; `tests/test_comparison.py | 62 ++++++++++++++++++++++++++`; `3 files changed, 152 insertions(+), 26 deletions(-)`.
 - Results-log group `30-11-2026 11:26:53`: rubric versions `1.1.0, 1.2.0, 1.3.0`; corresponding runs `30-11-2026 11:26:53, 30-11-2026 12:24:42, 30-11-2026 13:40:18`; computed moved-at-least-once `29`, moved-more-than-once `8`. Former hardcoded values: `150 / 23 / 6`.
 - Final per-transition reporting was added after the initial audit entry. Final verification: `\.venv\Scripts\python.exe -m unittest tests.test_comparison` → `Ran 6 tests in 0.016s`; `OK`. `$env:HF_HUB_OFFLINE='1'; \.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 111 tests in 85.977s`; `FAILED (errors=4, skipped=1)` due unavailable configured model/service connections.
+
+## 2026-12-18 — Keep benchmark task record schema on exception
+
+- Added `_new_task_record` as the single source for every standard per-task field, including retrieval evidence defaults. Completed, missing-answer, and exception paths start from the factory; each updates only known fields.
+- Added `test_exception_record_matches_successful_record_schema`, which forces one task exception, compares its complete key set to a successful record, checks retrieval defaults, and prints the failure record.
+- Verification commands and exact result lines:
+  - `\.venv\Scripts\python.exe -m unittest tests.test_benchmark_runner` → `Ran 9 tests in 0.071s`; `OK`.
+  - `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` → `Ran 112 tests in 86.359s`; `FAILED (errors=4, skipped=1)`. Errors were caused by unavailable model/service connections; offline mode was set to prevent remote model-hub retries.
+  - The new test printed `FAILURE_RECORD` with `retrieval_below_floor: False` and `retrieval_top_score: None`; its key set matched the successful record.
+- Command path transcription clarification: the exact interpreter prefix used in both verification commands above is ` .\.venv\Scripts\python.exe` without a leading space; exact invocations were ` .\.venv\Scripts\python.exe -m unittest tests.test_benchmark_runner` and `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests` (remove the display-separating leading space after the opening backtick).
+- Exact commands (the interpreter path in the earlier bullets is ` .\.venv\Scripts\python.exe`; omit the display-separating leading space): ` .\.venv\Scripts\python.exe -m unittest tests.test_benchmark_runner`; `$env:HF_HUB_OFFLINE='1'; .\.venv\Scripts\python.exe -m unittest discover -s tests`.

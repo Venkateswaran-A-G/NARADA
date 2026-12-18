@@ -288,6 +288,33 @@ def _attach_judge_result(
     return record
 
 
+def _new_task_record(task: dict[str, Any], use_tools: bool) -> dict[str, Any]:
+    """Build the complete stored-record schema with neutral failure-safe defaults."""
+    return {
+        "task_id": str(task["task_id"]),
+        "question": str(task["question"]),
+        "expected": task.get("expected"),
+        "category": task.get("category"),
+        "tool_required": task.get("tool_required"),
+        "difficulty": task.get("difficulty"),
+        "status": "failed",
+        "answer": None,
+        "model_name": "unknown",
+        "error_type": None,
+        "error_message": None,
+        "duration_seconds": 0.0,
+        "retrieval_score": None,
+        "retrieval_floor": None,
+        "retrieval_below_floor": False,
+        "retrieval_top_score": None,
+        "retrieved_text": None,
+        "retrieved_text_truncated": False,
+        "tool_events": [],
+        "tool_error": None,
+        "use_tools": use_tools,
+    }
+
+
 def _resolve_run_model_name(records: list[dict[str, Any]]) -> str:
     """Derive run-level model_name strictly from records without guessing from env vars."""
     distinct_models = {
@@ -341,19 +368,10 @@ def _run_single_task_raw(
         )
         tool_events, tool_error = _extract_tool_evidence(state)
 
-        if not has_answer:
-            return {
-                "task_id": task_id,
-                "question": question,
-                "expected": task.get("expected"),
-                "category": task.get("category"),
-                "tool_required": task.get("tool_required"),
-                "difficulty": task.get("difficulty"),
-                "status": "failed",
-                "answer": None,
+        record = _new_task_record(task, use_tools)
+        record.update(
+            {
                 "model_name": model_name,
-                "error_type": "MissingAnswerError",
-                "error_message": "graph returned no answer field",
                 "duration_seconds": duration_seconds,
                 "retrieval_score": retrieval_score,
                 "retrieval_floor": retrieval_floor,
@@ -363,55 +381,32 @@ def _run_single_task_raw(
                 "retrieved_text_truncated": retrieved_text_truncated,
                 "tool_events": tool_events,
                 "tool_error": tool_error,
-                "use_tools": use_tools,
             }
+        )
+        if not has_answer:
+            record.update(
+                {
+                "status": "failed",
+                "error_type": "MissingAnswerError",
+                "error_message": "graph returned no answer field",
+                }
+            )
+            return record
 
-        return {
-            "task_id": task_id,
-            "question": question,
-            "expected": task.get("expected"),
-            "category": task.get("category"),
-            "tool_required": task.get("tool_required"),
-            "difficulty": task.get("difficulty"),
-            "status": "completed",
-            "answer": answer,
-            "model_name": model_name,
-            "error_type": None,
-            "error_message": None,
-            "duration_seconds": duration_seconds,
-            "retrieval_score": retrieval_score,
-            "retrieval_floor": retrieval_floor,
-            "retrieval_below_floor": retrieval_below_floor,
-            "retrieval_top_score": retrieval_top_score,
-            "retrieved_text": retrieved_text,
-            "retrieved_text_truncated": retrieved_text_truncated,
-            "tool_events": tool_events,
-            "tool_error": tool_error,
-            "use_tools": use_tools,
-        }
+        record.update({"status": "completed", "answer": answer})
+        return record
     except Exception as exc:
         duration_seconds = time.perf_counter() - start_time
-        return {
-            "task_id": task_id,
-            "question": question,
-            "expected": task.get("expected"),
-            "category": task.get("category"),
-            "tool_required": task.get("tool_required"),
-            "difficulty": task.get("difficulty"),
-            "status": "failed",
-            "answer": None,
-            "model_name": requested_model or "unknown",
-            "error_type": type(exc).__name__,
-            "error_message": str(exc),
-            "duration_seconds": duration_seconds,
-            "retrieval_score": None,
-            "retrieval_floor": None,
-            "retrieved_text": None,
-            "retrieved_text_truncated": False,
-            "tool_events": [],
-            "tool_error": None,
-            "use_tools": use_tools,
-        }
+        record = _new_task_record(task, use_tools)
+        record.update(
+            {
+                "model_name": requested_model or "unknown",
+                "error_type": type(exc).__name__,
+                "error_message": str(exc),
+                "duration_seconds": duration_seconds,
+            }
+        )
+        return record
 
 
 def run_single_task(
